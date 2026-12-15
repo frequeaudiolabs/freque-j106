@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JUNO-106 mini</title>
+<style>
+:root{color-scheme:dark;--bg:#161616;--pn:#202020;--tx:#d8d8d8;--dim:#8a8a8a;--ac:#e8392b}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--tx);font:14px/1.4 "Helvetica Neue",Arial,sans-serif}
+h1{margin:0 0 4px;font-size:26px;letter-spacing:.04em;font-weight:800;color:#9a9a9a}
+h1 b{color:var(--ac)}
+#hint{margin:0 0 14px;color:var(--dim)}
+#panel{display:flex;flex-wrap:wrap;gap:10px}
+section{background:var(--pn);border-top:4px solid var(--c);padding:8px 12px 10px;min-width:170px;flex:1 1 170px}
+section h2{margin:0 0 6px;font-size:14px;font-weight:700;color:var(--c)}
+label{display:grid;grid-template-columns:62px 1fr 44px;align-items:center;gap:6px;margin:3px 0;font-size:12px;color:var(--dim)}
+label output{text-align:right;font-variant-numeric:tabular-nums}
+select{grid-column:2/4;background:#111;color:var(--tx);border:1px solid #444;padding:3px;font-size:13px}
+input[type=range]{width:100%;accent-color:var(--c)}
+#kb{position:relative;height:130px;margin-top:16px;user-select:none;touch-action:none}
+.w,.b{position:absolute;top:0;border-radius:0 0 4px 4px}
+.w{height:100%;background:#eee;border:1px solid #888}
+.b{height:62%;background:#111;border:1px solid #000;z-index:2}
+.w.on{background:var(--ac)}.b.on{background:#a82419}
+#oct{margin-top:10px;color:var(--dim)}
+button{background:#2a2a2a;color:var(--tx);border:1px solid #555;padding:4px 12px;font-size:13px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ac)}
+#set{margin-top:12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;color:var(--dim);font-size:12px}
+#set select{grid-column:auto;font-size:12px}#set input[type=range]{width:120px}
+#bk{margin-top:22px}#bk h2{margin:0 0 6px;font-size:16px;color:#9a9a9a}#bk h3{margin:6px 0;font-size:13px;color:var(--dim);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.lst{height:300px;overflow:auto;background:var(--pn);border:1px solid #333}
+.r{padding:2px 8px;cursor:pointer;font:12px/1.7 ui-monospace,Menlo,monospace;white-space:pre}.r i{color:var(--dim);font-style:normal;display:inline-block;width:34px}
+.r.on{background:var(--ac);color:#fff}.r.on i{color:#fff}.bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
+input[type=text]{background:#111;color:var(--tx);border:1px solid #444;padding:4px 6px;font-size:13px}.dim{color:var(--dim)}
+@media(max-width:700px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>JUNO-<b>106</b> mini</h1>
+<p id="hint">鍵盤をクリックすると音が出ます。パソコンのキーボードは A W S E D F T G Y H U J K O L P ; が鍵盤、Z/X で1オクターブ下げ/上げ。PORTAMENTO は 0 でオフ、上げるほど音程の動きがゆっくりになります（音色には保存されません）。音作りは ultramaster_kr106（GPLv3）の計算式を移植したものです。</p>
+<div id="panel"></div>
+<div id="kb"></div>
+<div id="oct"><button id="dn">Z ▼</button> <button id="up">▲ X</button> 基準の音: <span id="base"></span> ／ 同時発音: 6音 ／ <span id="eng">音はまだ起動していません（鍵盤を押すと始まります）</span></div>
+<div id="set">
+<span>音量 <input id="vol" type="range" min="0" max="100" value="25"></span>
+<span>品質 <select id="osq"><option value="1">軽い（1倍）</option><option value="2" selected>標準（2倍）</option><option value="4">高音質（4倍）</option></select></span>
+<span><label style="display:inline"><input id="lim" type="checkbox" checked> 出力リミッター（音が割れるのを防ぐ）</label></span>
+</div>
+
+<div id="bk">
+<h2>音色バンク（.syx ／ JUNO-106 APR形式）</h2>
+<div class="bar"><button id="open">syx / 名前つきバンクを開く</button><input id="f" type="file" accept=".syx,.json" multiple hidden><button id="fac">ファクトリー128音を表示</button><button id="o1">いまの音を単品syx（APR）で書き出し</button><button id="ob">マイバンクをsyxで書き出し</button><button id="oj">名前つきで書き出し（.json）</button><span id="msg" class="dim"></span></div>
+<div class="two">
+<div><h3>読み込んだ音色（クリックで音が出ます）</h3><div class="lst" id="lib"></div></div>
+<div><h3>マイバンク（128枠・ドラッグで入れ替え）</h3><div class="lst" id="my"></div>
+<div class="bar"><button id="up2">▲</button><button id="dn2">▼</button><input id="nm" type="text" maxlength="16" size="18"><button id="rn">名前を変更</button></div>
+<div class="bar"><button id="cp">左で選んだ音を、この枠へコピー</button><button id="sv">いまの音を、この枠へ保存</button><button id="cl">空にする</button></div></div>
+</div></div>
+<p class="dim" style="margin-top:18px">JUNO-106の音色データには名前が入っていません。名前はこのアプリの中だけのもので、syxには書き込まれません（ファイル名に使います）。名前も残したいときは「名前つきで書き出し」を使ってください。</p>
+
+<script type="text/plain" id="engsrc">
+const __m={}; function require(n){ return __m[n.replace('./','').replace('.js','')]; }
+__m.osc106=(()=>{ const module={exports:{}};
+// ---pure-start
+// kr106 の「音のもと」をJSに移植（KR106Oscillators.h / KR106Noise.h / Voice.h のレベル表）。
+// C++のfloat(32ビット)と同じ丸めになるよう、Math.fround を使う。
+const F=Math.fround;
+const K={saw:F(0.6),pulse:F(0.5),sub:F(0.75),noise:F(1.2)};          // 106用のミックス量
+const SWITCH_RAMP=sr=>F(1-Math.exp(-1/(0.00145*sr)));
+function polyBLEP(t,dt){
+  const dt2=F(dt+dt);
+  if(t<dt){ const n=F(t/dt),n2=F(n*n); return F(F(F(F(F(0.25)*F(n2*n2))-F(F(0.66666667)*F(n2*n)))+F(F(1.33333333)*n))-1); }
+  else if(t<dt2){ const u=F(1-F(F(t-dt)/dt)),u2=F(u*u); return F(F(-0.08333333)*F(u2*u2)); }
+  else if(t>F(1-dt)){ const n=F(F(t-1)/dt),n2=F(n*n); return F(F(F(F(F(-0.25)*F(n2*n2))-F(F(0.66666667)*F(n2*n)))+F(F(1.33333333)*n))+1); }
+  else if(t>F(1-dt2)){ const u=F(1+F(F(F(t-1)+dt)/dt)),u2=F(u*u); return F(F(0.08333333)*F(u2*u2)); }
+  return 0;
+}
+class Osc{
+  constructor(sr,invert){ this.ramp=SWITCH_RAMP(sr); this.inv=!!invert; this.pos=0; this.subState=false; this.gs=1; this.gp=1; this.gsub=0; }
+  // 1サンプル。cps=周波数/サンプルレート, pw=パルス幅(0.5〜0.95), subLevel=サブの量(表を通した値)
+  process(cps,pw,sawOn,pulseOn,subOn,subLevel){
+    cps=F(cps); pw=F(pw); subLevel=F(subLevel);
+    this.pos=F(this.pos+cps);
+    if(this.pos>=1){ this.pos=F(this.pos-1); this.subState=!this.subState; }
+    const r=this.ramp;
+    this.gs=F(this.gs+F(F((sawOn?1:0)-this.gs)*r));
+    this.gp=F(this.gp+F(F((pulseOn?1:0)-this.gp)*r));
+    this.gsub=F(this.gsub+F(F((subOn?1:0)-this.gsub)*r));
+    const bl=polyBLEP(this.pos,cps);
+    let saw=F(F(F(2*this.pos)-1)-bl);
+    let out=F(F(saw*K.saw)*this.gs);
+    if(pulseOn||this.gp>1e-4){
+      let e=pw; if(this.inv) e=F(1-e);
+      e=Math.min(Math.max(e,F(0.01)),F(0.99)); e=F(e);
+      let p=this.pos<e?-1:1;
+      p=F(p-bl);
+      let pw2=F(this.pos-e); if(pw2<0) pw2=F(pw2+1);
+      p=F(p+polyBLEP(pw2,cps));
+      out=F(out+F(F(p*K.pulse)*this.gp));
+    }
+    if(subOn||this.gsub>1e-4){
+      const sign=this.subState?-1:1;
+      const sub=F(sign*F(1-Math.abs(bl)));
+      out=F(out+F(F(F(sub*K.sub)*subLevel)*this.gsub));
+    }
+    return out;
+  }
+}
+// 共有ノイズ（全部の声で1つ）
+class Noise{
+  constructor(sr){ this.seed=22222; this.lp=0; this.hp=0;
+    const r=F(5305/sr), fc=F(5305*F(1-F(F(2.2*r)*r)));
+    this.lpa=F(Math.exp(-2*F(Math.PI)*fc/sr)); this.hpa=F(Math.exp(-2*F(Math.PI)*34/sr));
+    this.fa=[30,300,3000,15000].map(f=>F(Math.exp(-2*F(Math.PI)*f/sr))); this.fs=[0,0,0,0]; }
+  next(){ this.seed=(Math.imul(this.seed,196314165)+907633515)>>>0; return F(F(2*F(this.seed))/4294967296); }
+  process(){
+    let g=0; for(let j=0;j<4;j++) g=F(g+F(this.next()-1));
+    const white=F(g*0.5); let fl=0;
+    for(let i=0;i<4;i++){ this.fs[i]=F(F(this.fa[i]*this.fs[i])+F(F(1-this.fa[i])*white)); fl=F(fl+this.fs[i]); }
+    fl=F(fl*F(1/4));
+    const sh=F(white+F(1.5*fl));
+    this.lp=F(F(this.lpa*this.lp)+F(F(1-this.lpa)*sh));
+    this.hp=F(F(this.hpa*this.hp)+F(F(1-this.hpa)*this.lp));
+    return F(this.lp-this.hp);
+  }
+}
+const SUBT=[0.00154,0.01251,0.10875,0.22125,0.33576,0.45206,0.55750,0.67178,0.78447,0.91132,1.0].map(F);
+function subLevel(t){ t=F(t); const idx=F(t*10); const i0=Math.min(Math.trunc(idx),9); const fr=F(idx-i0); return F(SUBT[i0]+F(fr*F(SUBT[i0+1]-SUBT[i0]))); }
+function noiseLevel(t){ t=F(t); if(t<=0) return 0; const A=F(1.0632),B=F(0.0146),C=F(0.0594); const d=F(t-C);
+  return F(F(A*F(F(Math.sqrt(F(F(d*d)+F(B*B))))+d))*0.5); }
+// ---pure-end
+if(typeof module!=='undefined') module.exports={F,K,polyBLEP,Osc,Noise,subLevel,noiseLevel};
+
+return module.exports; })();
+__m.fw106=(()=>{ const module={exports:{}};
+// ---pure-start
+// kr106 の106用エンベロープ(ADSR)とLFOをJSに移植（KR106ADSR.h / KR106LFO.h）。
+// 実機ファームウェアは約234Hzの「刻み」で動く。ここでも同じ刻みで整数計算をする。
+const F=Math.fround;
+const LOOP_MS=4.2335, TICK_RATE=F(1000/F(LOOP_MS)), ENV_MAX=0x3FFF;
+const u16=x=>x&0xFFFF;
+// 減衰・リリースの表(128個)。元は7つの区間をつないだ表
+const DECREL=(()=>{ const cnt=[4,1,10,28,22,58,4], st=[0x2000,0x1000,0x0800,0x0080,0x000C,0x0004,0x0001];
+  const t=[]; let v=0x1000; t.push(v); for(let s=0;s<7;s++) for(let n=0;n<cnt[s];n++){ v=u16(v+st[s]); t.push(v); } return t; })();
+const LFO_SPEED=[5, 15, 25, 40, 55, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 270, 280, 290, 300, 310, 320, 330, 340, 350, 360, 370, 380, 390, 400, 410, 420, 430, 440, 450, 460, 470, 480, 490, 500, 510, 520, 530, 540, 550, 560, 570, 580, 590, 600, 610, 620, 630, 640, 650, 666, 682, 698, 714, 730, 746, 762, 778, 794, 810, 826, 842, 858, 874, 890, 906, 922, 938, 954, 970, 986, 1002, 1018, 1034, 1050, 1066, 1082, 1098, 1114, 1130, 1146, 1162, 1214, 1266, 1318, 1370, 1422, 1474, 1526, 1580, 1650, 1720, 1800, 1880, 1960, 2040, 2140, 2240, 2340, 2440, 2540, 2640, 2740, 2840, 2940, 3040, 3160, 3280, 3400, 3550, 3700, 3850, 4000, 4096];
+const LFO_RAMP=[0xFFFF,0x0419,0x020C,0x015E,0x0100,0x0100,0x0100,0x0100];
+function attackInc(slider){
+  const s=Math.min(Math.max(F(slider),0),1);
+  if(s<F(0.003937)) return ENV_MAX;
+  if(s<=F(0.5)) return Math.trunc(F(F(F(8192)/F(s*127))+F(0.5)));
+  if(s<=F(0.681102)) return Math.trunc(F(F(F(305.03)-F(F(352.26)*s))+F(0.5)));
+  if(s<=F(0.846457)) return Math.trunc(F(F(F(194.74)-F(F(190.5)*s))+F(0.5)));
+  if(s<=F(0.956693)) return Math.trunc(F(F(F(86.37)-F(F(62.52)*s))+F(0.5)));
+  return Math.max(Math.trunc(F(F(F(148)-F(F(127)*s))+F(0.5))),1);
+}
+function calcDecay(value,coeff){
+  const vh=value>>8&255, vl=value&255, ch=coeff>>8&255, cl=coeff&255;
+  return u16(u16(vh*ch)+u16((vh*cl)>>8)+u16((vl*ch)>>8));
+}
+const K_ATTACK=0,K_DECAY=1,K_RELEASE=2,K_FINISHED=3;
+class ADSR106{
+  constructor(sr){ this.state=K_FINISHED; this.envInt=0; this.atkInc=0; this.decMul=0; this.relMul=0; this.susInt=0;
+    this.tickAccum=0; this.envPrev=0; this.envNext=0; this.gateEnv=0; this.env=0; this.sr=sr; this.tickStep=F(TICK_RATE/sr); }
+  setAttack(s){ this.atkInc=attackInc(s); }
+  setDecay(s){ this.decMul=DECREL[Math.min(Math.max(Math.trunc(F(F(s*127)+F(0.5))),0),127)]; }
+  setRelease(s){ this.relMul=DECREL[Math.min(Math.max(Math.trunc(F(F(s*127)+F(0.5))),0),127)]; }
+  setSustain(s){ s=Math.max(F(s),F(0.001)); this.susInt=u16(Math.trunc(F(s*0x3F80))); }
+  noteOn(){ this.state=K_ATTACK; this.envPrev=F(this.envInt/ENV_MAX); this.tick(); this.envNext=F(this.envInt/ENV_MAX); }
+  noteOff(){ this.state=K_RELEASE; }
+  tick(){
+    switch(this.state){
+      case K_ATTACK: { const sum=this.envInt+this.atkInc; if(sum>=ENV_MAX){ this.envInt=ENV_MAX; this.state=K_DECAY; } else this.envInt=sum; break; }
+      case K_DECAY: if(this.envInt>this.susInt){ let d=u16(this.envInt-this.susInt); d=calcDecay(d,this.decMul); this.envInt=u16(d+this.susInt); } else this.envInt=this.susInt; break;
+      case K_RELEASE: this.envInt=calcDecay(this.envInt,this.relMul); if(this.envInt===0) this.state=K_FINISHED; break;
+    }
+  }
+  process(){   // 1サンプル。戻り値は 0〜1 のエンベロープ
+    this.tickAccum=F(this.tickAccum+this.tickStep);
+    while(this.tickAccum>=1){ this.tickAccum=F(this.tickAccum-1); this.envPrev=this.envNext; this.tick(); this.envNext=F(this.envInt/ENV_MAX); }
+    this.env=F(this.envPrev+F(F(this.envNext-this.envPrev)*this.tickAccum));
+    const up=this.state===K_ATTACK||this.state===K_DECAY;
+    this.gateEnv=Math.min(Math.max(F(this.gateEnv+(up?F(1/32):-F(1/32))),0),1);
+    return this.env;
+  }
+}
+class LFO106{
+  constructor(sr){ this.sr=sr; this.tickStep=F(TICK_RATE/sr); this.tickAccum=0;
+    this.accum=0; this.coeff=0; this.rising=true; this.polarity=false; this.tri=0;
+    this.holdAccum=0; this.holdInc=0; this.rampAccum=0; this.rampInc=0; this.inHold=false; this.ampInt=0; this.slider=0; this.armed=true; this.wasGated=false; }
+  setRate(s){ const b=Math.min(Math.max(Math.trunc(F(F(s*127)+F(0.5))),0),127); this.coeff=LFO_SPEED[b]; }
+  setDelay(s){ this.slider=F(s); this.recalcDelay(); }
+  recalcDelay(){ this.holdInc=attackInc(this.slider); this.holdAccum=0; this.inHold=this.holdInc<ENV_MAX;
+    const pot=Math.trunc(F(F(this.slider*127)+F(0.5))); this.rampInc=LFO_RAMP[Math.min(Math.max(pot>>4,0),7)]; this.rampAccum=0; this.ampInt=0; }
+  // 鍵が押されているか(gated)。自動モード: 全部の鍵が離れたあとの最初の鍵で、遅れをやり直す
+  setGate(gated){ if(!gated) this.armed=true; if(gated&&!this.wasGated&&this.armed){ this.ampInt=0; this.armed=false; this.recalcDelay(); } this.wasGated=gated; }
+  tick(){
+    if(this.rising){ const sum=this.accum+this.coeff; if(sum>=0x2000){ this.accum=0x1FFF; this.rising=false; } else this.accum=sum; }
+    else { if(this.coeff>this.accum){ this.accum=0; this.rising=true; this.polarity=!this.polarity; } else this.accum-=this.coeff; }
+    const mag=F(this.accum/8191); this.tri=this.polarity?-mag:mag;
+    if(this.inHold){ const sum=this.holdAccum+this.holdInc; if(sum>=0x4000){ this.inHold=false; this.holdAccum=0x4000; } else this.holdAccum=sum; this.ampInt=0; }
+    else { const sum=this.rampAccum+this.rampInc; if(sum>=0x10000){ this.rampAccum=0xFFFF; this.ampInt=1; } else { this.rampAccum=sum; this.ampInt=F((this.rampAccum>>8)/255); } }
+  }
+  process(){  // 1サンプル。戻り値 = [三角波×遅れの強さ, 三角波そのまま]
+    this.tickAccum=F(this.tickAccum+this.tickStep);
+    if(this.tickAccum>=1){ this.tickAccum=F(this.tickAccum-1); this.tick(); }
+    return [F(this.tri*this.ampInt),this.tri];
+  }
+}
+// ---pure-end
+if(typeof module!=='undefined') module.exports={F,TICK_RATE,ENV_MAX,DECREL,LFO_SPEED,attackInc,calcDecay,ADSR106,LFO106};
+
+return module.exports; })();
+__m.vcf106=(()=>{ const module={exports:{}};
+// ---pure-start
+// kr106 のフィルター(IR3109風 4段ラダー, KR106VCF_OPTIMIZED.h)と、2倍ずつのリサンプラー(KR106Resampler.h)の移植。
+// C++のfloat(32ビット)と同じ丸めにするため Math.fround を使う。
+const F=Math.fround;
+const RS_COEF=[0.036681502163648017,0.13654762463195794,0.27463175937945444,0.42313861743656711,0.56109869787919531,0.67754004997416184,0.76974183386322703,0.83988962484963892,0.89226081800387902,0.9315419599631839,0.96209454837808417,0.98781637073289585].map(F);
+class Up2{ constructor(){ this.x=new Float32Array(12); this.y=new Float32Array(12); }
+  process(inp,out){ let e=F(inp),o=F(inp);
+    for(let i=0;i<12;i+=2){ const t0=F(F(F(e-this.y[i])*RS_COEF[i])+this.x[i]), t1=F(F(F(o-this.y[i+1])*RS_COEF[i+1])+this.x[i+1]);
+      this.x[i]=e; this.x[i+1]=o; this.y[i]=t0; this.y[i+1]=t1; e=t0; o=t1; } out[0]=e; out[1]=o; } }
+class Down2{ constructor(){ this.x=new Float32Array(12); this.y=new Float32Array(12); }
+  process(a,b){ let s0=F(b),s1=F(a);
+    for(let i=0;i<12;i+=2){ const t0=F(F(F(s0-this.y[i])*RS_COEF[i])+this.x[i]), t1=F(F(F(s1-this.y[i+1])*RS_COEF[i+1])+this.x[i+1]);
+      this.x[i]=s0; this.x[i+1]=s1; this.y[i]=t0; this.y[i+1]=t1; s0=t0; s1=t1; }
+    return F(F(0.5)*F(s0+s1)); } }
+const otaSat=x=>{ if(x>3) return 1; if(x<-3) return -1; const x2=F(x*x); return F(F(x*F(27+x2))/F(27+F(9*x2))); };
+const otaSatDeriv=x=>{ if(x>3||x<-3) return 0; const x2=F(x*x), d=F(27+F(9*x2)); return F(F(27*F(27-F(3*x2)))/F(d*d)); };
+function resK106(res){ const r=F(res), r2=F(r*r), r3=F(r2*r), r4=F(r2*r2);
+  let k=F(F(F(F(F(4.6265)*r)+F(F(4.3866)*r2))-F(F(8.9869)*r3))+F(F(3.3902)*r4));
+  if(r>F(0.7)){ const knee=F(F(r-F(0.7))/F(0.3)); k=F(k+Math.min(F(F(knee*knee)*F(1.2)),F(0.35))); }
+  const boost=Math.max(0,F(F(r-F(0.898))*F(F(0.17)/F(0.102)))); return F(k*F(1+boost)); }
+function nlStage(vcf,i,x,g,g1,ota){
+  const s=vcf.S[i]; let y=F(s+F(g1*F(x-s))); const diff=F(x-y), sd=F(diff*ota), t=F(otaSat(sd)/ota);
+  const f=F(F(y-s)-F(g*t)), df=F(1+F(g*otaSatDeriv(sd))); y=F(y-F(f/df)); vcf.S[i]=F(F(2*y)-s); return y; }
+class VCF{
+  constructor(sr){ this.S=new Float32Array(4); this.seed=123456789; this.inputEnv=0; this.sr=F(sr); this.envDecay=F(Math.exp(-1/F(F(0.022)*this.sr)));
+    this.overScale=F(0.25); this.os=4; this.cacheFrq=-1; this.cacheRes=-1; this.k=0; this.g=0; this.g1=0; this.g12=0; this.g13=0; this.G=0; this.invDen=0; this.kFb=0; this.invKFb=0; this.noiseLevel=0; this.ota=F(0.35); }
+  trackInputEnv(x){ this.inputEnv=Math.max(Math.abs(F(x)),F(this.inputEnv*this.envDecay)); }
+  updateCoeffs(frq,res){ frq=F(frq); res=F(res);
+    if(frq!==this.cacheFrq||res!==this.cacheRes){ this.cacheFrq=frq; this.cacheRes=res;
+      const k=resK106(res); this.k=k;
+      const frqOver=Math.min(F(frq*this.overScale),F(0.85));
+      let g=F(Math.tan(F(F(frqOver*F(Math.PI))*F(0.5))));
+      const kFit=Math.min(Math.max(k,0),5);
+      let logM=F(F(0.20646)+F(kFit*F(F(-0.04140)+F(kFit*F(F(0.00602)-F(kFit*F(0.00127)))))));
+      if(k<1) logM=F(logM*Math.max(k,0));
+      if(k>F(3.7)){ let fade=Math.max(0,F(F(F(4.4)-k)/F(0.7))); fade=Math.min(1,fade); logM=F(logM*fade); }
+      g=F(g*F(Math.exp(logM))); g=Math.min(g,10); this.g=g;
+      const g1=F(g/F(1+g)); this.g1=g1; this.g12=F(g1*g1); this.g13=F(this.g12*g1); this.G=F(this.g12*this.g12);
+      this.invDen=F(1/F(1+F(k*this.G)));
+      this.kFb=F(F(4.2)*Math.min(Math.max(F(F(k-F(2.5))*1),F(0.3)),1)); this.invKFb=F(1/this.kFb); }
+    const se=F(F(F(Math.abs(this.S[0])+Math.abs(this.S[1]))+Math.abs(this.S[2]))+Math.abs(this.S[3]));
+    const energy=Math.max(this.inputEnv,se); this.noiseLevel=F(F(0.01)/F(F(this.os)*F(1+F(energy*1000)))); }
+  sample(input){   // 4倍レートの1サンプル
+    this.seed=(Math.imul(this.seed,196314165)+907633515)>>>0;
+    const white=F(F(2+(this.seed>>>9)/4194304)-3);
+    input=F(F(input)+F(white*this.noiseLevel));
+    this.S[0]=F(this.S[0]+F(1e-20));
+    const S=F(F(1-this.g1)*F(F(F(F(this.S[0]*this.g13)+F(this.S[1]*this.g12))+F(this.S[2]*this.g1))+this.S[3]));
+    const otaDiff=F(F(input*F(0.065))-S);
+    const otaOut=F(otaSat(F(otaDiff*this.kFb))*this.invKFb);
+    const u=F(F(F(input*F(0.142))+F(this.k*otaOut))*this.invDen);
+    const sa=Math.abs(this.S[3]); let df=F(1/F(Math.sqrt(F(1+F(F(0.6)*F(sa*sa)))))); df=Math.max(df,F(0.65));
+    const g1NL=Math.min(F(this.g1/df),F(0.98)), gNL=F(g1NL/F(1-g1NL));
+    const l1=nlStage(this,0,u,gNL,g1NL,this.ota), l2=nlStage(this,1,l1,gNL,g1NL,this.ota), l3=nlStage(this,2,l2,gNL,g1NL,this.ota), l4=nlStage(this,3,l3,gNL,g1NL,this.ota);
+    return F(l4*F(8.59)); }
+}
+// ---pure-end
+if(typeof module!=='undefined') module.exports={F,Up2,Down2,VCF,otaSat,resK106};
+
+return module.exports; })();
+__m.data106=(()=>{ const module={exports:{}};
+// ---pure-start
+// kr106 の表データ: VCA曲線(106実機測定, 256個) と、VCFカットオフ周波数表(DACコード4096個, Hz)
+const VCA_HW=Float32Array.from([0.00000000,0.00018292,0.00036584,0.00096893,0.00157534,0.00372790,0.00590519,0.00877330,0.01165812,0.01516766,0.01869752,0.02226450,0.02583300,0.02955802,0.03329080,0.03712629,0.04096777,0.04483488,0.04870371,0.05233568,0.05594957,0.06005672,0.06420603,0.06777199,0.07128263,0.07514032,0.07903423,0.08330975,0.08762877,0.09089718,0.09403543,0.09893298,0.10406616,0.10741369,0.11050384,0.11433945,0.11829026,0.12311393,0.12808174,0.13139634,0.13442011,0.13894453,0.14374946,0.14737569,0.15076841,0.15429332,0.15784593,0.16231941,0.16699654,0.17107621,0.17501668,0.17826345,0.18134020,0.18536685,0.18963803,0.19317203,0.19650700,0.20085121,0.20548085,0.21027886,0.21512670,0.21818812,0.22069705,0.22439538,0.22847778,0.23256019,0.23664259,0.24072499,0.24480739,0.24888980,0.25297220,0.25689376,0.26075413,0.26461450,0.26847487,0.27233524,0.27619562,0.28005599,0.28391636,0.28810312,0.29243452,0.29676593,0.30109734,0.30542875,0.30976016,0.31409156,0.31842297,0.32243112,0.32627378,0.33011645,0.33395912,0.33780178,0.34164445,0.34548712,0.34932978,0.35340598,0.35761938,0.36183279,0.36604619,0.37025959,0.37447299,0.37868639,0.38289979,0.38664123,0.39006596,0.39349070,0.39691543,0.40034016,0.40376490,0.40718963,0.41061437,0.41453889,0.41884519,0.42315150,0.42745780,0.43176411,0.43607041,0.44037672,0.44468303,0.44881336,0.45279101,0.45676866,0.46074632,0.46472397,0.46870162,0.47267927,0.47665693,0.48040958,0.48394076,0.48747193,0.49100311,0.49453428,0.49806546,0.50159663,0.50512781,0.50912363,0.51363831,0.51815298,0.52266766,0.52718234,0.53169702,0.53621170,0.54072638,0.54501760,0.54902553,0.55303345,0.55704137,0.56104929,0.56505721,0.56906513,0.57307305,0.57717821,0.58142362,0.58566903,0.58991443,0.59415984,0.59840524,0.60265065,0.60689605,0.61123654,0.61573350,0.62023046,0.62472742,0.62922438,0.63372135,0.63821831,0.64271527,0.64663300,0.64945809,0.65228318,0.65510827,0.65793335,0.66075844,0.66358353,0.66640862,0.66957914,0.67350096,0.67742278,0.68134460,0.68526641,0.68918823,0.69311005,0.69703187,0.70100609,0.70511273,0.70921938,0.71332603,0.71743268,0.72153933,0.72564598,0.72975263,0.73418681,0.73959335,0.74499988,0.75040642,0.75581296,0.76121950,0.76662603,0.77203257,0.77699595,0.78039246,0.78378896,0.78718546,0.79058197,0.79397847,0.79737497,0.80077148,0.80396651,0.80629690,0.80862729,0.81095768,0.81328808,0.81561847,0.81794886,0.82027925,0.82300248,0.82782737,0.83265226,0.83747715,0.84230204,0.84712694,0.85195183,0.85677672,0.86179402,0.86814615,0.87449828,0.88085040,0.88720253,0.89355466,0.89990679,0.90625891,0.91213508,0.91344998,0.91476487,0.91607977,0.91739467,0.91870957,0.92002446,0.92133936,0.92291244,0.92832606,0.93373968,0.93915330,0.94456691,0.94998053,0.95539415,0.96080777,0.96618401,0.97041101,0.97463801,0.97886501,0.98309201,0.98731900,0.99154600,0.99577300,1.00000000]);
+const V4HZ_B64="HHy3QPrtt0DZX7hAt9G4QGdEuUAXt7lAxym6QEmdukDLELtATYS7QKH4u0D0bLxASOG8QG1WvUCSy71AuEC+QK62vkClLL9AbqO/QGUZwEAAkcBAyAfBQGN/wUD99sFAaW/CQNXnwkBCYMNAf9nDQL1SxED7y8RAC0bFQBrAxUAqOsZAC7XGQOwvx0Cfq8dAgSbIQAWjyEC4HslAPZvJQJMYykAYlcpAbxLLQJeQy0C/DsxA54zMQA8LzUAJis1A1QnOQM6IzkCaCM9AN4nPQNUJ0EByitBA4QvRQH6M0UC/DtJAAJHSQEAT00CBldNAkxjUQKab1ECKH9VAbqPVQFIn1kAIrNZAvjDXQEa210DNO9hAJ8LYQK5H2UAHztlAMlXaQF3c2kCIY9tAhevbQIJz3EBQ/NxAH4XdQO0N3kCNl95ALSHfQJ+r30ARNuBAg8DgQMdL4UAK1+FAIGPiQDXv4kAcfONAAwnkQOqV5ECjI+VAW7HlQBQ/5kCfzeZA+1znQFfs50Cze+hADwvpQA+c6UA9LOpAPL3qQDxO60AN4OtA3nHsQIEE7UAkl+1AmSruQA6+7kCDUe9AyeXvQBB68EAoD/FAQKTxQCo68kAU0PJA/mXzQLn880BGlPRAAiv1QGHD9UDuWvZATfP2QH6M90CvJfhAsb/4QLRZ+UC28/lAio76QDAq+0DWxftAfGH8QPT9/EA9m/1Ahjj+QNDV/kDrc/9AAwkAQXlYAEHwpwBBz/cAQa5HAUH2lwFBPugBQYY4AkE3iQJBUdoCQWsrA0GFfANBB84DQfMfBEHecQRBysMEQR4WBUHcaAVBMLsFQVYOBkF8YQZBorQGQTEIB0HAWwdBuK8HQbADCEEQWAhB2qwIQTsBCUFtVglBn6sJQdIACkFtVgpBCKwKQQwCC0EQWAtBfa4LQVMFDEEpXAxB/7IMQT0KDUF8YQ1BJLkNQTQRDkFEaQ5BVcEOQc4ZD0Gwcg9BkssPQd0kEEEofhBBc9cQQZAxEUFEixFByeURQeY/EkHUmhJBw/USQbFQE0EIrBNBXwcUQSBjFEFIvxRBcRsVQQN4FUGV1BVBkDEWQYqOFkHu6xZBUkkXQR6nF0FTBRhBiGMYQb7BGEFcIBlBY38ZQdPeGUHZPRpBsp0aQYv9GkFkXRtBpb0bQU8eHEH6fhxBDeAcQYlBHUEFox1BgQQeQWZmHkG0yB5BAisfQbmNH0HY8B9B+FMgQRe3IEEJGyFBkX4hQeviIUFFRyJBn6siQWIQI0GOdSNBI9sjQbhAJEFMpiRBSgwlQbByJUEX2SVB5j8mQR6nJkFWDidB93UnQQHeJ0ELRihBFK4oQYcWKUFjfylBp+gpQexRKkHHuipBCyQrQVCNK0H99itBqmAsQcHKLEE/NS1BJ6AtQQ8LLkH3dS5BseEuQQFNL0EkuS9BRiUwQdGRMEFd/jBBUWsxQa7YMUELRjJB0LMyQf8hM0EukDNBxf4zQcZtNEHG3DRBMEw1QQK8NUHUKzZBD5w2QUoMN0HufDdB+u03QXBfOEHl0DhBxEI5QaK0OUHpJjpBmpk6QbMMO0HMfztBTfM7Qc9mPEG62jxBDk89QcrDPUGGOD5BrK0+QTojP0HImD9Bvw5AQR+FQEF/+0BBR3JBQXnpQUETYUJBrthCQbFQQ0G0yENBiUFEQV66REEzM0VB2qxFQYEmRkGQoEZBoBpHQYGVR0FiEEhBRItIQfcGSUGqgklBxf5JQUp7SkHP90pBvHRLQRPyS0HSb0xBke1MQbprTUFL6k1B3GhOQT7oTkGhZ09BbedPQThnUEFt51BBCmhRQRDpUUF/alJB7utSQcZtU0EH8FNBsHJUQVr1VEFseFVB5/tVQcx/VkGwA1dB/YdXQbMMWEHRkVhBWRdZQeCcWUHRIlpBKqlaQewvW0GutltB2T1cQdbFXEFqTV1B0NVdQZ5eXkFt515BpHBfQUT6X0FNhGBBVg5hQciYYUGjI2JB5q5iQZM6Y0GoxmNBvVJkQTvfZEEibGVBcvllQSuHZkFNFWdBbqNnQcoyaEEnwmhBVFJpQYLiaUEZc2pBGQRrQYGVa0FSJ2xBjLlsQcdLbUFq3m1BdnFuQVMFb0HImG9BDi1wQb7BcEFtVnFB7utxQW+BckFZF3NBrK1zQWdEdEGM23RBGXN1QQ8LdkEFo3ZBZDt3QZXUd0HGbXhBXwd5QWKheUHNO3pBodZ6Qd5xe0EbDXxBKql8QaJFfUEZ4n1B+n5+Qawcf0Feun9BPSyAQX97gEH1yoBBoBqBQX9qgUGTuoFBpgqCQSNbgkHUq4JBufyCQZ9Ng0HtnoNBO/CDQfJBhEGpk4RBleWEQek3hUE9ioVBxtyFQbgvhkGqgoZB0NWGQSoph0G5fIdBsdCHQakkiEHVeIhBNs2IQcshiUGUdolBksuJQfkgikFgdopB+8uKQcshi0HPd4tBB86LQakkjEFKe4xBINKMQSopjUGdgI1BENiNQbgvjkHIh45B2d+OQVI4j0HLkI9BremPQY9CkEHam5BBWvWQQdlOkUHBqJFB3gKSQS9dkkG1t5JBbxKTQV1tk0G0yJNBCySUQZd/lEGM25RBgDeVQd6TlUFv8JVBAU2WQfyplkErB5dBj2SXQVvCl0EnIJhBKH6YQZLcmEEwO5lBzpmZQdX4mUEQWJpBgLeaQVkXm0Eyd5tBP9ebQbU3nEFfmJxBPvmcQVFanUGZu51BeByeQb99nkEH355BuECfQWiin0GBBKBBBGegQYbJoEE9LKFBXI+hQXzyoUEEVqJBwbmiQbIdo0EMgqNBZuajQSlLpEEhsKRBTRWlQa16pUF24KVBdEamQXGspkHXEqdBp3mnQXbgp0GuR6hBG6+oQbwWqUGRfqlBz+apQQ5PqkG1t6pBkCCrQdWJq0EZ86tBxlysQajGrEHyMK1BPZutQfAFrkHYcK5BKdyuQXpHr0Ezs69BIR+wQXiLsEHP97BBj2SxQYPRsUHgPrJBcayyQTcas0ExiLNBlPazQSxltEH407RB+EK1QWGytUH/IbZBBpK2QQwCt0F8crdBVOO3QWFUuEGixbhBFze5QfaouUEJG7pBUI26QQAAu0HlcrtB/uW7QX9ZvEE2zbxBIEG9QXS1vUH8Kb5B7Z6+QRIUv0Fsib9BLv+/QSV1wEFR68BB5WHBQa7YwUGrT8JBEcfCQeA+w0HjtsNBGy/EQYenxEFcIMVBmpnFQQwTxkGzjMZBjgbHQQaBx0F/+8dBYHbIQarxyEH0bMlB3OjJQcNkykFI4cpBzF3LQbray0EQWMxBm9XMQY9TzUG30c1BFFDOQdnOzkEHTs9Bas3PQQFN0EEBzdBBNk3RQdPN0UHZTtJBFNDSQYNR00Fb09NBm1XUQRDY1EG6WtVBzN3VQUhh1kH+5dZB6GrXQTvw10H3ddhB5/vYQQyC2UGaCNpBkY/aQfAW20GEnttBTCbcQbKu3EEXN91BGsDdQVJJ3kG90t5BxlzfQQTn30F2ceBBUPzgQZSH4UFAE+JBIZ/iQWsr40Hpt+NB0ETkQSDS5EGkX+VBke3lQed75kGmCudBmpnnQcEo6EGGuOhBgEjpQeLY6UGtaepBrfrqQRWM60HnHexB7K/sQVtC7UEy1e1Bc2juQef77kHFj+9BCyTwQbu48EGfTfFB6+LxQaF48kG/DvNBEqXzQQI89EEm0/RBf2r1QXUC9kGgmvZBMzP3QTDM90GVZfhBY//4QWWZ+UHQM/pBpc76QeJp+0GIBfxBYqH8Qdk9/UGG2v1Bmnf+QRgV/0H/sv9BjSgAQul3AEJfxwBCChcBQgRnAUIXtwFCRQcCQsJXAkJzqAJCWPkCQlhKA0KMmwNCDu0DQqs+BEJ9kARCguIEQrw0BUIrhwVCztkFQqUsBkKxfwZC8tIGQmYmB0L1eQdC080HQuUhCEIrdghCjMoIQjsfCUIfdAlCHckJQmoeCkLrcwpChskKQnAfC0KOdQtC4csLQk4iDEIJeQxC+c8MQh4nDUJ3fg1CBNYNQsYtDkLWhQ5CAd4OQmA2D0IOjw9C1ecPQuxAEEI3mhBCtvMQQmpNEUJSpxFCbwESQiNbEkLxtBJCDg8TQl9pE0LkwxNCnh4UQqd5FELK1BRCOzAVQseLFUKh5xVCsEMWQvOfFkKF/BZCMVkXQiu2F0JbExhCvnAYQlbOGEIiLBlCPYoZQo3oGUIRRxpCyaUaQrYEG0LxYxtCYcMbQgUjHELeghxCBeMcQmFDHULxox1CtgQeQsllHkIRxx5CjSgfQliKH0JX7B9Cik4gQvKwIEKpEyFClHYhQrTZIUIiPSJCxaAiQpwEI0LBaCNCG80jQqoxJEKHliRCmfskQt9gJUJ0xiVCPSwmQlSSJkKh+CZCIV8nQvDFJ0L0LChCLJQoQrP7KEKIYylCksspQtAzKkJdnCpCHwUrQi9uK0Jz1ytC7EAsQrOqLELKFC1CFH8tQpPpLUJhVC5Cfb8uQs4qL0JTli9CJwIwQkluMEKg2jBCK0cxQh+0MUItITJCpY4yQjb8MkIwajNCX9gzQsJGNEJ0tTRCdCQ1QsOTNUJHAzZC/3I2QgXjNkJbUzdC5MM3Qtc0OELjpThCWRc5QgOJOULh+jlCKW06QqTfOkJUUjtCbcU7Qrs4PEJXrDxCJyA9QkaUPUK0CD5CcX0+QmHyPkK7Zz9CL90/QgxTQEIdyUBClz9BQka2QUIpLUJCdKRCQvUbQ0LDk0NC4QtEQk2ERELu/ERC93VFQjXvRULBaEZCnOJGQsZcR0Ik10dC7FFIQufMSEIxSElCysNJQrE/SkLnu0pCbDhLQj+1S0JhMkxCuK9MQnctTUJrq01CxylOQlioTkI4J09CgaZPQv4lUELJpVBC/iVRQmamUUIeJ1JCPqhSQpMpU0I2q1NCQy1UQoOvVEItMlVCC7VVQlI4VkLnu1ZCsT9XQuTDV0JmSFhCNs1YQlRSWULc11lCmF1aQr3jWkIwaltC2PBbQul3XEJj/1xCEYddQg4PXkJzl15CJyBfQiqpX0KWMmBCNrxgQj9GYUKX0GFCPVtiQkzmYkKQcWNCPP1jQlKJZEKbFWVCTqJlQk8vZkK5vGZCWEpnQnnYZ0LPZmhCjvVoQpyEaUL4E2pCvaNqQtAza0JNxGtCGFVsQjLmbEK1d21ChgluQqabbkIvLm9CIMFvQmFUcELw53BC53txQi4QckLdpHJC2zlzQijPc0L3ZHRC+/p0QmiRdUI+KHZCY792QvBWd0LM7ndCEYd4Qr4feUK7uHlCBlJ6QtTrekLwhXtCXCB8QjC7fEJtVn1C+fF9Qu2NfkJLKn9C98Z/QgYygEK4gIBCq8+AQsUegUIHboFCi72BQjYNgkIVXYJCG62CQmT9gkLTTYNCd56DQkLvg0JPQIRCg5GEQuvihEKINIVCWYaFQlLYhUKMKoZC7nyGQgxzhkJtxYZC9heHQrNqh0KlvYdCyxCIQiZkiEK1t4hCeAuJQnBfiUKPs4lC8AeKQnhcikI0sYpCMgaLQldbi0KxsItCTAaMQg9cjEIGsoxCMQiNQp5ejUIytY1CCAyOQgVjjkJEuo5CqhGPQlJpj0ItwY9CPhmQQoNxkEL8yZBCqiKRQpl7kUKv1JFCBy6SQpSHkkJV4ZJCSjuTQoGVk0Lf75NCf0qUQmCllEJpAJVCs1uVQjK3lULlEpZCzG6WQvXKlkJSJ5dC8YOXQrjgl0LMPZhCCZuYQob4mEI5VplCH7SZQkcSmkKxcJpCT8+aQiIum0IpjZtCceybQvtLnEK6q5xCrAudQuFrnUJXzJ1CAS2eQuCNnkIA755CVVCfQvmxn0LDE6BC0HWgQh3YoEKgOqFCZJ2hQmkAokKjY6JCHseiQtsqo0LMjqNC//KjQmZXpEIPvKRC+SClQiWGpUKF66VCJ1GmQgq3pkIvHadCiIOnQiPqp0IAUahCHbioQn0fqUIRh6lC5u6pQv1WqkJWv6pC8CerQsuQq0Lo+atCOmOsQtrMrEKuNq1CxaCtQikLrkLDda5CneCuQsdLr0Ikt69CxCKwQrKOsELU+rBCOGexQuvTsULSQLJCB66yQn8bs0I3ibNCMvezQm1ltELr07RCt0K1QrextUIGIbZCl5C2Qi0Bt0IGcrdCLeO3QpVUuEI/xrhCODi5QnKquUL7HLpCuI+6QtECu0IedrtCuum7QqVdvELR0bxCP0a9Qvu6vUL5L75CRqW+QuEav0KxkL9C3AbAQkl9wEIF9MBCAmvBQk7iwULbWcJCt9HCQuJJw0JOwsNCCTvEQhK0xEJdLcVC96bFQt8gxkIJm8ZCjhXHQlWQx0JrC8hCwobIQnUCyUJqfslCrfrJQj93ykIf9MpCQXHLQr/uy0J+bMxCmerMQvZozUKh581Cm2bOQvDlzkKIZc9CbeXPQqJl0EIl5tBCBGfRQiTo0UKTadJCXuvSQmpt00LS79NCiXLUQo711ELieNVChfzVQoOA1kLQBNdCbInXQlYO2EKPk9hCJBnZQgef2UJGJdpCx6vaQqMy20LOudtCVUHcQirJ3EJbUd1C29ndQqpi3kLU695CTXXfQhT/30I3ieBCthPhQoSe4UKtKeJCJbXiQvlA40IbzeNCmlnkQnTm5EKcc+VCIAHmQvOO5kIiHedCrKvnQpM66ELHyehCWFnpQkTp6UJ/eepCIwrrQhab60JkLOxCDr7sQgdQ7UJo4u1CGHXuQjEI70KZm+9CXC/wQnvD8EL2V/FCzezxQv+B8kKNF/NChK3zQspD9EJr2vRCaHH1Qs4I9kKDoPZCoTj3QhrR90LvafhCWwL5QjCb+UJUNPpC4M36Qshn+0IMAvxCuZz8QrU3/UIZ0/1C5m7+QgIL/0KHp/9CNCIAQ9JwAEOkvwBDpQ4BQ9ldAUM8rQFDzfwBQ5JMAkOLnAJDs+wCQwg9A0ORjQNDSd4DQzUvBENVgARDo9EEQyYjBUPXdAVDvMYFQ9UYBkMcawZDmL0GQ0gQB0MtYwdDP7YHQ4YJCEMBXQhDsbAIQ48ECUOnWAlD7qwJQ2gBCkMYVgpD+6oKQxQAC0NgVQtD4aoLQ5cADEOBVgxDn6wMQ/ICDUN5WQ1DO7ANQysHDkNWXg5Dr7UOQ0MND0MLZQ9DCL0PQz8VEEOsbRBDTMYQQyEfEUMxeBFDdtERQ+4qEkOihBJDit4SQ644E0MFkxNDke0TQ1hIFENboxRDiv4UQ/xZFUOitRVDgxEWQ5htFkPoyRZDbSYXQzODF0Mn4BdDXT0YQ8eaGENs+BhDTFYZQ2e0GUO3EhpDQXEaQwfQGkMHLxtDQo4bQ7ntG0NqTRxDVq0cQ3cNHUPZbR1Dd84dQ0gvHkNckB5DqvEeQzNTH0P3tB9D9xYgQzd5IEOz2yBDYz4hQ1uhIUOIBCJD9mciQ5/LIkODLyNDqZMjQwr4I0OlXCRDg8EkQ5smJUP1iyVDifElQ19XJkN3vSZDwyMnQ1iKJ0Mn8SdDOFgoQ4O/KEOaJylD848pQ434KUNoYSpDf8oqQ94zK0N3nStDWQcsQ3ZxLEPU2yxDekYtQ1uxLUN+HC5D6YcuQ4/zLkN9Xy9DrMsvQx04MEPQpDBDyxExQwd/MUOF7DFDRFoyQ0vIMkOUNjNDH6UzQ/ETNEMFgzRDYfI0Q/9hNUPl0TVDDEI2Q3yyNkMtIzdDJpQ3Q2cFOEPpdjhDtOg4Q8daOUMbzTlDuD86Q5yyOkPJJTtDPpk7Q/QMPEPygDxDP/U8Q85pPUOl3j1Dw1M+QzHJPkPgPj9D17Q/QxwrQEOjoUBDeRhBQ5ePQUP9BkJDsn5CQ6j2QkPtbkNDeudDQ1VgREN52URD5VJFQ5/MRUOoRkZD8sBGQ5I7R0N0tkdDqjFIQymtSEPvKElDC6VJQ28hSkMbnkpDHBtLQ2aYS0P+FUxD3pNMQxMSTUOXkE1DYw9OQ32OTkPtDU9DpY1PQ6wNUEMHjlBDqw5RQ6SPUUPlEFJDfJJSQ2EUU0ObllNDHRlUQ/WbVEMbH1VDlqJVQ1kmVkN4qlZD4C5XQ6OzV0OuOFhDDr5YQ8NDWUPOyVlDIVBaQ8/WWkPMXVtDH+VbQ8ZsXEPD9FxDDn1dQ68FXkOljl5D8BdfQ5ChX0N/K2BDybVgQ2lAYUNey2FDoVZiQ0HiYkM1bmNDhvpjQySHZEMfFGVDb6FlQ/ouZkPavGZDFktnQ6fZZ0OTaGhD1fdoQ22HaUNfF2pDqKdqQ0s4a0NLyWtDoFpsQ1DsbENdfm1DvhBuQ3ujbkOUNm9DCcpvQ9NdcEP/8XBDgYZxQ2QbckOdsHJDOUZzQyncc0N8cnRDKgl1QzSgdUOaN3ZDXM92Q4Bnd0MAAHhD6Jl4Qyw0eUPTznlD1Wl6QzkFe0MAoXtDKT18Q63ZfEObdn1D5BN+Q5CxfkOeT39DDu5/Q3BGgEMHloBD0+WAQ9M1gUMBhoFDYNaBQ/MmgkO4d4JDrsiCQ9gZg0Mza4NDwLyDQ4EOhENzYIRDmbKEQ/EEhUN9V4VDPaqFQy/9hUNFT4ZDkKGGQwv0hkO4RodDmpmHQ6zsh0PzP4hDa5OIQxfniEP4OolDCo+JQ1HjiUPMN4pDeIyKQ1vhikNwNotDuouLQzfhi0PpNoxD04yMQ+7ijEM+OY1DxY+NQ33mjUNtPY5DkpSOQ+vrjkN7Q49DQJuPQz3zj0NuS5BD1KOQQ/X6kENLUpFD1amRQ5MBkkOGWZJDsbGSQxAKk0OgYpNDa7uTQ2cUlEObbZRDBMeUQ6QglUN4epVDhdSVQ8UulkM+iZZD6+OWQ88+l0PsmZdDP/WXQ8hQmEOIrJhDgAiZQ69kmUMXwZlDtR2aQ4x6mkOa15pD4DSbQ2GSm0MX8JtD2FCcQ9ixnEMSE51DiHSdQzzWnUMrOJ5DWJqeQ8D8nkNmX59DS8KfQ20loEPLiKBDZ+ygQ0JQoUNXtKFDrhiiQ0N9okMW4qJDKEejQ3iso0MGEqRD0nekQ+DdpEMsRKVDuqqlQ4YRpkOQeKZD3N+mQ2ZHp0Myr6dDPxeoQ4p/qEP65qhDqE6pQ5i2qUPJHqpDNYeqQ+bvqkPVWKtDAsKrQ3UrrEMllaxDF/+sQ0tprUO9061DdD6uQ2iprkOiFK9DHYCvQ9rrr0PZV7BDGcSwQ5owsUNgnbFDawqyQ7V3skND5bJDFlOzQyrBs0ODL7RDIp60QwENtUMmfLVDj+u1Q8NbtkM5zLZD9zy3Q/6tt0NFH7hD1ZC4Q6oCuUPGdLlDKOe5Q85ZukO8zLpD8z+7Q3Gzu0M1J7xDQJu8Q5QPvUMshL1DEPm9QzxuvkOw475DaFm/Q23Pv0O8RcBDULzAQzAzwUNYqsFDyyHCQ4aZwkOJEcND24nDQ3ICxENXe8RDDvbEQxBxxUNh7MVD/WfGQ+TjxkMdYMdDotzHQ3JZyEOU1shDAlTJQ8HRyUPMT8pDJc7KQ81My0PHy8tDDEvMQ6PKzEOMSs1DwcrNQ0dLzkMfzM5DRk3PQ7/Oz0OGUNBDoNLQQwtV0UPI19FD11rSQzXe0kPoYdND7eXTQ0Rq1EM27dRDdnDVQwX01UPpd9ZDHPzWQ6SA10N6BdhDo4rYQx0Q2UPtldlDCxzaQ3+i2kNEKdtDXLDbQ8g33EOHv9xDmkfdQwPQ3UO+WN5DzuHeQzBr30Pq9N9D937gQ1gJ4UMPlOFDHh/iQ3+q4kM5NuNDR8LjQ65O5ENr2+RDfWjlQw715UP1geZDMg/nQ8ac50OwKuhD8rjoQ4pH6UN91ulDw2XqQ2T16kNahetDrBXsQ1Om7ENWN+1DrsjtQ2Fa7kNu7O5D037vQ5MR8EOspPBDHTjxQ+vL8UMUYPJDmPTyQ3aJ80OuHvRDQ7T0QzRK9UOA4PVDKHf2QysO90OOpfdDpD/4Qx3a+EP0dPlDKxD6Q8Or+kO7R/tDFeT7Q9KA/EPtHf1Dbrv9Q05Z/kOR9/5DNZb/Q6AaAERUagBEPLoARFQKAUSgWgFEHKsBRMr7AUSqTAJEvp0CRATvAkR9QANEJ5IDRAXkA0QWNgREWIgERNHaBER6LQVEWIAFRGnTBUQmIwZEEnMGRC7DBkR6EwdE9WMHRKG0B0R6BQhEh1YIRMKnCEQv+QhEzEoJRJicCUSY7glExkAKRCaTCkS35QpEeTgLRG2LC0SR3gtE6DEMRG+FDEQq2QxEFS0NRDKBDUSD1Q1EBioORLp+DkSh0w5EuygPRAZ+D0SF0w9ENykQRLqCEER03BBEZjYRRJCQEUTy6hFEi0USRF2gEkRo+xJEqlYTRCeyE0TZDRREx2kURO/FFEROIhVE5n4VRLrbFUTFOBZEC5YWRIzzFkREURdEOq8XRGcNGETQaxhEdMoYRFIpGURqiBlEwOcZRE9HGkQZpxpEIAcbRGFnG0TfxxtEPSgcRNWIHESq6RxEukodRAesHUSQDR5EVm8eRFbRHkSUMx9EEJYfRMj4H0S9WyBE7r4gRF4iIUQLhiFE9ekhRB5OIkSEsiJEKRcjRAt8I0Qt4SNEjkYkRCysJEQJEiVEJnglRIHeJUQbRSZE9qsmRA8TJ0RqeidEAuInRN1JKET6sShEWBopRPeCKUTX6ylE9lQqRFi+KkT5JytE3pErRAP8K0RqZixEE9EsRP47LUQrpy1EmRIuREx+LkRB6i5Ed1YvRPLCL0SuLzBEr5wwRPIJMUR6dzFERuUxRFRTMkSowTJEQDAzRBufM0Q8DjREon00REvtNEQ7XTVEb801ROg9NkSorjZErh83RPmQN0SKAjhEYnQ4RIHmOETkWDlEkcs5RII+OkS8sTpEPCU7RAWZO0QVDTxEbIE8RAv2PETzaj1EIuA9RJtVPkReyz5EZ0E/RLq3P0RWLkBEPKVARGwcQUTkk0FEqAtCRLWDQkQL/EJErnRDRJrtQ0RKEEdE8YtHROQHSEQmhEhEtABJRJB9SUS4+klEMHhKRPT1SkQHdEtEaPJLRBhxTEQX8ExEY29NRADvTUTrbk5EJu9ORLFvT0SL8E9Et3FQRDLzUET8dFFEGfdRRIZ5UkRD/FJEUn9TRLICVERlhlREaApVRL2OVURmE1ZEYZhWRK0dV0T0oFdEiiRYRHGoWESpLFlEMbFZRAk2WkQzu1pEr0BbRHzGW0SaTFxECtNcRMxZXUTg4F1ESGheRALwXkQNeF9EbgBgRCCJYEQnEmFEgJthRC0lYkQur2JEhDljRC7EY0QtT2REgdpkRCpmZUQo8mVEen5mRCQLZ0QimGdEdyVoRL+1aERhRmlEXNdpRLNoakRh+mpEbIxrRNMebESTsWxErkRtRCTYbUT4a25EJgBvRLGUb0SYKXBE275wRHtUcUR46nFE0oByRIoXc0SgrnNEE0Z0ROXddEQUdnVEow52RJGndkTdQHdEidp3RJN0eET/DnlEyal5RPREekSA4HpE43Z7RKINfES5pHxELDx9RPnTfUQibH5EpQR/RISdf0RgG4BEK2iARCS1gERMAoFEok+BRCadgUTY6oFEujiCRMqGgkQI1YJEdiODRBJyg0TewINE2Q+ERANfhERdroRE5v2ERJ9NhUSInYVEoO2FROk9hkRhjoZEC9+GROQvh0TwgodEL9aHRKApiERFfYhEHdGIRCkliURoeYlE3M2JRIMiikRfd4pEbsyKRLEhi0Qpd4tE1cyLRLcijETMeIxEF8+MRJYljURLfI1ENtONRFUqjkSqgY5ENNmORPUwj0TriI9EF+GPRHo5kEQTkpBE4uqQROdDkUQknZFEmPaRRPpQkkSUq5JEZgaTRHFhk0SzvJNELxiURONzlETQz5RE9SuVRFSIlUTt5JVEvkGWRMmelkQN/JZEjFmXRES3l0Q2FZhEYnOYRMjRmERqMJlERY+ZRFzumUSsTZpEOa2aRAANm0QEbZtEQc2bRLstnERxjpxEY++cRJBQnUT5sZ1E9xKeRDB0nkSk1Z5EVjefREKZn0Rr+59E0F2gRHPAoERSI6FEbYahRMXpoURbTaJELbGiRD0Vo0SLeaNEFt6jROBCpETnp6RELA2lRLBypURy2KVEcz6mRLKkpkQwC6dE7XGnROnYp0QmQKhEoaeoRFwPqURWd6lEkd+pRAxIqkROsapE0RqrRJSEq0Sa7qtE4FisRGnDrEQ0Lq1EQJmtRI8ErkQfcK5E89uuRAlIr0RhtK9E/SCwRNyNsET/+rBEZGixRA7WsUT6Q7JEK7KyRKEgs0Rbj7NEWP6zRJpttEQi3bRE7ky1RAC9tURWLbZE8p22RNMOt0T7f7dEaPG3RJ9juEQd1rhE4Ui5RO27uURAL7pE26K6RL4Wu0TpirtEW/+7RBZ0vEQa6bxEZl69RPvTvUTZSb5EAMC+RHE2v0Qrrb9ELyTARH2bwEQUE8FE94rBRCMDwkSae8JEXPTCRGltw0TB5sNEZWDERFTaxESOVMVEFc/FROdJxkQGxcZEzj7HROK4x0Q/M8hE6K3IRNwoyUQcpMlEpx/KRH6bykSgF8tED5TLRMoQzETQjcxEJAvNRMWIzUSzBs5E7YTORHUDz0RLgs9EbgHQRN+A0ESeANFErIDRRAgB0kSygdJErALTRPWD00SMBdREc4fURKoJ1UQwjNVEBg/WRC2S1kTHF9dEs53XRPQj2ESHqthEbzHZRKq42UQ6QNpEHsjaRFdQ20Tk2NtEx2HcRP/q3ESMdN1Eb/7dRKeI3kQ2E99EG57fRFYp4ETptOBE0kDhRBLN4USqWeJEmebiROBz40R/AeREdo/kRMUd5URtrOVEbTvmRMjK5kR7WudEh+rnREB26ERNAulEro7pRGQb6kRvqOpEzjXrRIPD60SMUexE7N/sRKFu7USt/e1EDo3uRMYc70TVrO9EOz3wRPfN8EQKX/FEdfDxRDiC8kRSFPNExabzRI859ESyzPRELmD1RAL09UQwiPZEtxz3RJex90TRRvhEZtz4RFRy+UScCPpEnKL6RPs8+0S61/tE2HL8RFYO/UQ0qv1EcEb+RA7j/kQMgP9EtQ4ARZVdAEWlrABF5/sARVhLAUX7mgFFz+oBRdQ6AkULiwJFctsCRQssA0XWfANF080DRQIfBEVicARF9cEERboTBUWxZQVF27cFRTcKBkXGXAZFiK8GRX0CB0VnVgdFhaoHRdf+B0VeUwhFGagIRQn9CEUuUglFiKcJRRb9CUXaUgpF06gKRQL/CkVmVQtFAKwLRc8CDEXVWQxFEbEMRYMIDUUrYA1FCrgNRR8QDkVraA5F7sAORagZD0Wacg9FwssPRSIlEEW5fhBFiNgQRY8yEUXOjBFFRecRRUtBEkWImxJF/PUSRahQE0WNqxNFqQYURf5hFEWLvRRFUBkVRU51FUWF0RVF9S0WRZ6KFkWA5xZFm0QXRfChF0V+/xdFRl0YRUi7GEWEGRlF+ncZRarWGUWVNRpFupQaRRr0GkW1UxtFi7MbRZwTHEXocxxFb9QcRTM1HUUylh1FX/gdRctaHkVzvR5FWSAfRX2DH0Xe5h9FfUogRVuuIEV2EiFF0HYhRWjbIUU/QCJFVaUiRaoKI0U+cCNFEtYjRSQ8JEV3oiRFCQklRdtvJUXt1iVFPz4mRdKlJkWlDSdFuXUnRQ3eJ0WjRihFeq8oRZIYKUXsgSlFh+spRWRVKkU0vipFRicrRZeQK0Uq+itF/mMsRRLOLEVoOC1F/6ItRdgNLkXzeC5FT+QuRe5PL0XPuy9F8icwRViUMEUAATFF7G0xRRrbMUWMSDJFQbYyRTkkM0V1kjNF9QA0RblvNEXB3jRFDk41RZ+9NUV0LTZFj502Re4NN0WSfjdFfO83RVhgOEV40ThF3kI5RYq0OUV7JjpFs5g6RTALO0XzfTtF/vA7RU5kPEXl1zxFw0s9Rem/PUVWND5FCqk+RQUeP0VJkz9F1AhARah+QEXD9EBFKGtBRdXhQUXKWEJFCdBCRZFHQ0Viv0NFfTdEReGvREWQKEVFiKFFRcsaRkVYlEZFGxBHRSyMR0WKCEhFNYVIRS8CSUV2f0lFC/1JRe56SkUg+UpFoXdLRXD2S0WPdUxF/PRMRbl0TUXG9E1FInVORc/1TkXMdk9FGfhPRbZ5UEWl+1BF5H1RRXUAUkVXg1JFigZTRRCKU0XnDVRFEJJURYwWVUVbm1VFfCBWRfClVkVkJ1dFJ6lXRTcrWEWWrVhFRDBZRUCzWUWMNlpFJ7paRRA+W0VKwltF00ZcRa3LXEXWUF1FUNZdRRpcXkU14l5FoWhfRV3vX0VrdmBFy/1gRXyFYUV/DWJF1JViRXweY0V1p2NFwTBkRWG6ZEVTRGVFmM5lRTFZZkUd5GZFXW9nRff9Z0XpjGhFMhxpRdWraUXPO2pFIsxqRc5ca0XU7WtFM39sResQbUX9om1FaTVuRTDIbkVQW29FzO5vRaKCcEXTFnFFYKtxRUhAckWM1XJFLGtzRSgBdEWBl3RFNi51RUjFdUW3XHZFg/R2Ra6Md0U1JXhFG754RV9XeUUB8XlFSIx6Re8ne0X3w3tFYGB8RSr9fEVWmn1F4zd+RdLVfkUjdH9FawmARfZYgEWzqIBFofiARcBIgUUSmYFFlemBRUo6gkUyi4JFTNyCRZgtg0UWf4NFyNCDRawihEXDdIRFDMeERYkZhUU6bIVFHb+FRTQShkV/ZYZF/riGRbAMh0UYYIdFs7OHRYIHiEWFW4hFvK+IRScEiUXGWIlFma2JRaECikXdV4pFTa2KRfMCi0XNWItF3a6LRSEFjEWbW4xFSrKMRS8JjUVJYI1FmreNRSAPjkXcZo5Fzr6ORfcWj0VWb49F7MePRbggkEW8eZBF9tKQRWcskUUQhpFF8N+RRVw7kkUBl5JF3/KSRfdOk0VJq5NF1AeURZpklEWawZRF1B6VRUh8lUX32ZVF4TeWRQaWlkVl9JZFAFOXRdaxl0XnEJhFNHCYRb3PmEWCL5lFgo+ZRb/vmUU5UJpF7rCaReARm0UPc5tFe9SbRSQ2nEUKmJxFLvqcRY9cnUUtv51FRCCeRZeBnkUl455F8ESfRfemn0U6CaBFuWugRXbOoEVvMaFFpJShRRf4oUXIW6JFtb+iReAjo0VJiKNF7+yjRdRRpEX2tqRFVxylRfaBpUXU56VF8E2mRUy0pkXmGqdFv4GnRdjop0UwUKhFyLeoRZ8fqUW3h6lFDvCpRaZYqkXowKpFaSmrRSqSq0Us+6tFbmSsRfDNrEWzN61FtqGtRfsLrkWAdq5FR+GuRU9Mr0WYt69FIyOwRfCOsEX/+rBFUGexReTTsUW6QLJF0q2yRS0bs0XLiLNFrPazRdFktEU507RF5EG1RdSwtUUHILZFfo+2RTn/tkU5b7dFfd+3RbRRuEUyxLhF9ja5RQKquUVWHbpF8ZC6RdQEu0X/eLtFcu27RS1ivEUx17xFfky9RRPCvUXyN75FGq6+RYskv0VGm79FShLARZmJwEUxAcFFFHnBRUHxwUW5acJFfOLCRYlbw0Xi1MNFh07ERXfIxEWyQsVFOr3FRQ04xkUts8ZFwyvHRaGkx0XJHchFOpfIRfUQyUX6islFSQXKReN/ykXG+spF9XXLRW3xy0UxbcxFQOnMRZtlzUVA4s1FMl/ORW/czkX4Wc9FztfPRe9V0EVe1NBFGVPRRSHS0UV2UdJFGNHSRQhR00VF0dNF0FHURarS1EXRU9VFR9XVRQtX1kU52tZFuF3XRYfh10WmZdhFFurYRdhu2UXq89lFTnnaRQT/2kUMhdtFZQvcRRGS3EUPGd1FYKDdRQQo3kX6r95FRDjfReLA30XTSeBFF9PgRbBc4UWd5uFF3nDiRXT74kVfhuNFnxHkRTSd5EUfKeVFXrXlRfVB5kXgzuZFI1znRY/q50VSeehFbgjpReGX6UWtJ+pF0bfqRU5I60Uk2etFVGrsRdz77EW+je1F+h/uRZCy7kWARe9Fy9jvRXBs8EVxAPFFzJTxRYMp8kWVvvJFA1TzRc3p80Xzf/RFdhb1RVWt9UWRRPZFKtz2RSF090V1DPhFJ6X4RTc++UWl1/lFOnH6RS4L+0WApftFMkD8RULb/EWydv1FgRL+RbCu/kU/S/9FLuj/Rb9CAEaXkQBGoOAARtkvAUZDfwFG3s4BRqoeAkanbgJG1b4CRjQPA0bFXwNGh7ADRnoBBEagUgRG+KMERoH1BEY9RwVGKpkFRkvrBUadPQZGI5AGRtviBkbGNQdG44gHRjTcB0a4LwhGcIMIRlvXCEZ5KwlGzH8JRlLUCUYMKQpG+n0KRhzTCkZzKAtG/n0LRr7TC0ayKQxG238MRjrWDEbNLA1GloMNRpPaDUbHMQ5GMIkORs7gDkajOA9GrZAPRu7oD0ZlQRBGEpoQRvbyEEYRTBFGDkURRs+eEUbI+BFG+FISRl+tEkb/BxNG12ITRua9E0YuGRRGr3QURmjQFEZZLBVGg4gVRufkFUaDQRZGWZ4WRmj7FkawWBdGMrYXRu4TGEbkcRhGFNAYRn4uGUYijRlGAewZRhpLGkZvqhpG/gkbRshpG0bNyRtGDiocRoqKHEZC6xxG2UgdRqemHUauBB5G7GIeRmPBHkYSIB9G+n4fRhreH0ZzPSBGBZ0gRtD8IEbUXCFGEr0hRogdIkY4fiJGIt8iRkZAI0akoSNGOwMkRg1lJEYZxyRGYCklRuGLJUad7iVGlFEmRsa0JkYzGCdG3HsnRsDfJ0bfQyhGOqgoRtEMKUb1cylGWNspRvpCKkbbqipG/BIrRlx7K0b84ytG20wsRvu1LEZaHy1G+ogtRtvyLUb8XC5GXscuRgAyL0bknC9GCQgwRm9zMEYX3zBGAUsxRiy3MUaZIzJGSZAyRjv9MkZvajNG5tczRqBFNEacszRG3CE1Rl+QNUYm/zVGMG42RtrXNkbCQTdG56s3RkkWOEbpgDhGx+s4RuNWOUY9wjlG1S06RquZOkbABTtGE3I7RqXeO0Z2SzxGh7g8RtYlPUZkkz1GMgE+RkBvPkaN3T5GGkw/Rui6P0b1KUBGQ5lARtEIQUageEFGr+hBRgBZQkaRyUJGZDpDRnirQ0bOHERGQ5JERv8HRUYCfkVGS/RFRttqRkay4UZG0FhHRjbQR0bjR0hG2L9IRhQ4SUaZsElGZilKRnuiSkbYG0tGf5VLRm4PTEamiUxGKARNRvJ+TUYH+k1GZXVORg3xTkb/bE9GO+lPRsJlUEaT4lBGr19RRhbdUUbIWlJGxthSRg5XU0b10FNGIUtURpTFVEZOQFVGT7tVRpY2VkYlslZG+y1XRhiqV0Z9JlhGKaNYRh4gWUZanVlG3xpaRq2YWkbCFltGIZVbRsgTXEa5klxG8hFdRnWRXUZCEV5GWJFeRrkRX0Zjkl9GVxNgRpaUYEYgFmFG9JdhRhMaYkZ9nGJGMh9jRv+jY0YaKWRGg65kRjk0ZUY+umVGkUBmRjPHZkYkTmdGY9VnRvFcaEbP5GhG/GxpRnn1aUZGfmpGYgdrRs+Qa0aMGmxGmqRsRvgubUanuW1GqERuRvnPbkadW29GkedvRthzcEZxAHFGW41xRpkackYoqHJGCzZzRkDEc0bJUnRGx9x0RhNndUat8XVGlXx2RswHd0ZSk3dGJh94RkmreEa7N3lGfcR5Ro5Rekbv3npGoGx7RqD6e0bxiHxGkhd9RoSmfUbHNX5GWsV+Rj9Vf0Z15X9G/jqARmqDgEYAzIBGvhSBRqZdgUa2poFG8O+BRlM5gkbggoJGlsyCRnYWg0bDXoNGN6eDRtTvg0aYOIRGhYGERprKhEbXE4VGPV2FRsumhUaB8IVGYTqGRmmEhkaazoZG8xiHRnZjh0YirodG9/iHRvZDiEYdj4hGbtqIRukliUaOcYlGXL2JRlMJikZ1VYpGwaGKRjfuikbXOotGoYeLRpbUi0a1IYxG/m6MRk68jEbICY1GbFeNRjyljUY2841GW0GORquPjkYn3o5GzSyPRp97j0acyo9GxRmQRhlpkEaZuJBGRAiRRhxYkUYfqJFGT/iRRqtIkkYzmZJG5+mSRsc6k0bVi5NGDt2TRnUulEYIgJRGydGURrYjlUbQdZVGGMiVRo0alkYvbZZGtbyWRmUMl0Y/XJdGRKyXRnP8l0bMTJhGUJ2YRv7tmEbXPplG24+ZRgnhmUZjMppG54OaRpbVmkZxJ5tGd3mbRqjLm0YFHpxGjnCcRkHDnEYhFp1GLWmdRmS8nUbHD55GV2OeRhO3nkb6Cp9GD1+fRk+zn0a9B6BGV1ygRh2xoEb2A6FG+lahRiiqoUaB/aFGBlGiRrWkokaP+KJGlUyjRsago0Yi9aNGqkmkRl6epEY986RGSEilRn+dpUbh8qVGcEimRiuepkYS9KZGJUqnRmWgp0bR9qdGak2oRi+kqEYh+6hGQFKpRoypqUYFAapGq1iqRn6wqkZ+CKtGrGCrRpO2q0alDKxG4mKsRkq5rEbdD61GnGatRoa9rUacFK5G3muuRkvDrkbkGq9GqXKvRpvKr0a4IrBGAXuwRnbTsEYYLLFG54SxRuHdsUYJN7JGXZCyRt7pskaMQ7NGZp2zRm73s0ajUbRGBay0RpQGtUZRYbVGO7y1RlMXtkaZcrZGwMq2RhEjt0aNe7dGNNS3RgYtuEYDhrhGK9+4Rn04uUb7kblGpeu5RnlFukZ5n7pGpfm6RvxTu0Z+rrtGLQm8RgdkvEYNv7xGPxq9Rp11vUYn0b1G3iy+RsGIvkbQ5L5GC0G/RnSdv0YJ+r9GylbARrmzwEbUEMFGHG7BRpLLwUbeKMJGV4bCRv7jwkbRQcNG0p/DRv/9w0ZbXMRG47rERpkZxUZ9eMVGjtfFRs02xkY6lsZG1fXGRp5Vx0aVtcdGuxXIRg52yEaQ1shGQDfJRh+YyUYt+clGaVrKRtS7ykZuHctGN3/LRi/hy0ZXQ8xGraXMRjMIzUboas1Gzc3NRv0qzkZYiM5G3OXORotDz0Zloc9Gaf/PRpdd0Ebwu9BGdBrRRiN50Ub819FGATfSRjCW0kaL9dJGEVXTRsK000aeFNRGpnTURtnU1EY4NdVGwpXVRnn21UZbV9ZGaLjWRqIZ10YIe9dGmtzXRlg+2EZCoNhGWQLZRpxk2UYLx9lGfSXaRheE2kba4tpGx0HbRtyg20YbANxGg1/cRhW/3EbPHt1GtH7dRsLe3Ub6Pt5GW5/eRub/3kabYN9GesHfRoMi4Ea2g+BGE+XgRptG4UZNqOFGKQriRi9s4kZgzuJGvDDjRkKT40bz9eNGz1jkRta75EYIH+VGZILlRuzl5Ua+R+ZGuqnmRt8L50YvbudGqNDnRksz6EYXluhGDvnoRi9c6UZ7v+lG8CLqRpCG6kZa6upGT07rRm6y60a4FuxGLHvsRsvf7EaWRO1GiqntRqoO7kb1c+5Ga9nuRgw/70bZpO9G0ArwRvRw8EZC1/BGvD3xRmKk8UYzC/JGMHLyRvHS8kbYM/NG5ZTzRhn280Z1V/RG9rj0Rp8a9UZvfPVGZt71RoRA9kbJovZGNQX3Rsln90aEyvdGZi34RnCQ+Eah8/hG+lb5Rnu6+UYjHvpG84H6Ruvl+kYLSvtGU677RsIS/EZad/xGGtz8RgJB/UYTpv1GSwv+Rqxw/kY21v5GpzX/RjyV/0b19P9GaSoAR2laAEd8igBHoLoAR9bqAEceGwFHeUsBR+V7AUdkrAFH9dwBR5gNAkdNPgJHFW8CR++fAkfb0AJH2QEDR+oyA0cNZANHQpUDR4rGA0fl9wNHUikER9FaBEdjjARHB74ER77vBEeIIQVHZVMFR1SFBUcltwVHCekFRwAbBkcJTQZHJX8GR1SxBkeV4wZH6RUHR1BIB0fKegdHV60HR/bfB0eoEghHbkUIR0Z4CEcxqwhHL94IR0ARCUdkRAlHnHcJR+aqCUdE3glHtBEKRzhFCkfPeApHeqwKRzjgCkcIFAtH7UcLR+R7C0fvrwtHDuQLR2EUDEfGRAxHOnUMR8ClDEdW1gxH/QYNR7U3DUd+aA1HWJkNR0LKDUc++w1HSiwOR2ddDkeVjg5H1b8ORyXxDkeGIg9H+FMPR3yFD0cQtw9HtugPR20aEEc1TBBHDn4QR/ivEEf04RBHARQRRx9GEUdOeBFHj6oRR+HcEUdFDxJHrT8SRyVwEkeuoBJHRtESR+8BE0enMhNHcGMTR0mUE0cyxRNHK/YTRzUnFEdPWBRHeYkUR7O6FEf+6xRHWR0VR8VOFUdAgBVHzbEVR2njFUcWFRZH1EYWR6J4FkeAqhZHb9wWR28OF0d/QBdHoHIXR9GkF0cT1xdHZgkYR8k7GEcsbRhHn54YRyLQGEe2ARlHWTMZRwxlGUfPlhlHo8gZR4f6GUd7LBpHf14aR5OQGke4whpH7fQaRzInG0eHWRtH7YsbR2O+G0fq8BtHgCMcRyhWHEfgiBxHqLscR4DuHEdqIR1HY1QdR22HHUeIuh1HtO0dR/AgHkc8VB5HmYceR9S2Hkcd5h5HcxUfR9hEH0dLdB9HzKMfR1zTH0f5AiBHpTIgR15iIEcnkiBH/cEgR+HxIEfUISFH1VEhR+WBIUcCsiFHLuIhR2kSIkexQiJHCXMiR26jIkfi0yJHZAQjR/U0I0eVZSNHQpYjR//GI0fK9yNHoygkR4tZJEeBiiRH6bkkR17pJEfiGCVHckglRxF4JUe9pyVHd9clRz8HJkcUNyZH92YmR+iWJkfnxiZH9PYmRw4nJ0c3VydHbYcnR7G3J0cD6CdHYxgoR9FIKEdNeShH1qkoR27aKEcUCylHyDspR4psKUdanSlHOM4pRyT/KUceMCpHJmEqRzySKkfrvypHp+0qR24bK0dCSStHIncrRw+lK0cH0ytHDAEsRx4vLEc7XSxHZYssR5y5LEff5yxHLhYtR4lELUfxci1HZqEtR+fPLUd0/i1HDi0uR7RbLkdnii5HJrkuR/LnLkfKFi9Hr0UvR6B0L0eeoy9HqdIvR8ABMEfkMDBHFGAwR8aLMEeDtzBHSuMwRxwPMUf5OjFH4WYxR9SSMUfSvjFH2+oxR+4WMkcNQzJHNm8yR2qbMkeqxzJH9PMyR0kgM0epTDNHFXkzR4ulM0cM0jNHmP4zRzArNEfSVzRHf4Q0RzixNEf73TRHygo1R6Q3NUeJZDVHeZE1R3S+NUd66zVHLRg2R+tENkezcTZHh542R2bLNkdQ+DZHRSU3R0VSN0dPfzdHZqw3R4fZN0ezBjhH6jM4RyxhOEd6jjhH07s4RzbpOEelFjlHIEQ5R6VxOUc1nzlH0cw5R3j6OUcqKDpH51U6R7CDOkeEsTpHY986R00NO0dDOztHRGk7R1CXO0fywTtHnew7R1IXPEcRQjxH2mw8R6yXPEeIwjxHbu08R10YPUdXQz1HWm49R2eZPUd9xD1Hnu89R8gaPkf8RT5HOnE+R4GcPkfTxz5HLvM+R5MeP0cDSj9He3U/R/6gP0eLzD9HIvg/R8IjQEdtT0BHIXtAR9+mQEen0kBHev5ARzMpQUf2U0FHwn5BR5ipQUd41EFHYP9BR1MqQkdOVUJHVIBCR2OrQkd71kJHnQFDR8ksQ0f+V0NHPINDR4SuQ0fW2UNHMgVER5cwREcFXERHfYdER/+yREeL3kRHIApFR741RUdnYUVHGY1FR9W4RUea5EVHaRBGR0I8RkckaEZHeZVGR9nCRkdD8EZHtx1HRzVLR0e+eEdHUqZHR+/TR0eYAUhHSi9IRwddSEfPikhHobhIR33mSEdkFElHVkJJR1JwSUdYnklHacxJR4T6SUeqKEpH21ZKRxaFSkdcs0pHrOFKRwcQS0dsPktH3GxLR1ebS0fcyUtHbPhLRw==";
+const V4HZ=(()=>{ const T='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', s=V4HZ_B64.replace(/=+$/,''), n=Math.floor(s.length*3/4), u=new Uint8Array(n);
+  let acc=0,bits=0,j=0; for(let i=0;i<s.length;i++){ acc=(acc<<6)|T.indexOf(s[i]); bits+=6; if(bits>=8){ bits-=8; u[j++]=(acc>>bits)&255; acc&=(1<<bits)-1; } }
+  return new Float32Array(u.buffer); })();
+// ---pure-end
+if(typeof module!=='undefined') module.exports={VCA_HW,V4HZ};
+
+return module.exports; })();
+__m.post106=(()=>{ const module={exports:{}};
+// ---pure-start
+// kr106 の出口側: HPF(+ベースブースト)、床ノイズと電源うなり、BBDコーラス の移植。
+// C++のfloat(32ビット)と同じ丸めにするため Math.fround を使う。
+const F=Math.fround, PI=F(Math.PI);
+const clampf=(x,a,b)=>x<a?a:x>b?b:x;
+// ---------- HPF ----------
+class BassBoost{
+  constructor(){ this.b0=1; this.b1=0; this.b2=0; this.a1=0; this.a2=0; this.z1=0; this.z2=0; }
+  init(sr){ const kR1=F(47e3),kC1=F(0.047e-6),kCA=F(0.01e-6),kRg=F(10e3),kRf=F(100e3),kCf=F(0.022e-6),kR43=F(47e3),kR44=F(220e3),kR45=F(47e3);
+    const t1z=F(kR1*kC1), t1p=F(kR1*F(kC1+kCA)), t2z=F(F(F(kRg*kRf)/F(kRg+kRf))*kCf), t2p=F(kRf*kCf);
+    const G2=F(1+F(kRf/kRg)), alpha=F(kR45/kR44), direct=F(kR45/kR43);
+    const D1=F(t1p+t2p), D2=F(t1p*t2p), Nb1=F(t1z+t2z), Nb2=F(t1z*t2z), ag=F(alpha*G2);
+    const N0=F(F(direct*1)+F(ag*1)), N1=F(F(direct*D1)+F(ag*Nb1)), N2=F(F(direct*D2)+F(ag*Nb2));
+    const K=F(2*sr), K2=F(K*K), a0=F(F(1+F(D1*K))+F(D2*K2));
+    this.b0=F(F(F(N0+F(N1*K))+F(N2*K2))/a0); this.b1=F(F(2*F(N0-F(N2*K2)))/a0); this.b2=F(F(F(N0-F(N1*K))+F(N2*K2))/a0);
+    this.a1=F(F(2*F(1-F(D2*K2)))/a0); this.a2=F(F(F(1-F(D1*K))+F(D2*K2))/a0); this.z1=0; this.z2=0; }
+  process(x){ const y=F(F(F(this.b0*x)+this.z1)); this.z1=F(F(this.b1*x)-F(this.a1*y))+this.z2; this.z2=F(F(this.b2*x)-F(this.a2*y)); return y; }
+  copy(o){ this.b0=o.b0; this.b1=o.b1; this.b2=o.b2; this.a1=o.a1; this.a2=o.a2; this.z1=o.z1; this.z2=o.z2; }
+}
+const HPF_FREQ_106=[-1,0,236,754];
+class HPF{
+  constructor(sr){ this.sr=F(sr); this.mode=1; this.freq=0; this.g=0; this.hp=0; this.dcG=0; this.dc=0; this.bb=new BassBoost(); this.pbb=new BassBoost();
+    this.pf=0; this.pg=0; this.php=0; this.pdc=0; this.xf=0; this.bb.init(this.sr); this.pbb.init(this.sr); this.recalc(); this.setMode(1); }
+  recalc(){ const dcF=clampf(F(F(0.35)/F(this.sr*F(0.5))),0,F(0.9)); this.dcG=F(Math.tan(F(F(dcF*PI)*F(0.5))));
+    if(this.freq<=0){ this.g=0; return; } const fr=clampf(F(this.freq/F(this.sr*F(0.5))),F(0.001),F(0.9)); this.g=F(Math.tan(F(F(fr*PI)*F(0.5)))); }
+  setMode(m){ const nm=Math.min(Math.max(m,0),3), nf=F(HPF_FREQ_106[nm]);
+    if(nf!==this.freq){ this.pf=this.freq; this.pg=this.g; this.php=this.hp; this.pdc=this.dc; this.pbb.copy(this.bb); this.xf=64; }
+    this.mode=nm; this.freq=nf; this.recalc(); }
+  dcBlock(x,st){ const v=F(F(F(x-st.v)*this.dcG)/F(1+this.dcG)), lp=F(st.v+v); st.v=F(lp+v); return F(x-lp); }
+  withState(x,freq,g,st,bb){ const dcb=freq<0?this.dcBlock(bb.process(x),st.dc):this.dcBlock(x,st.dc); if(freq<=0) return dcb;
+    const v=F(F(F(dcb-st.hp)*g)/F(1+g)), lp=F(st.hp+v); st.hp=F(lp+v); return F(dcb-lp); }
+  process(x){ x=F(x);
+    const cur={dc:{v:this.dc},hp:this.hp}; let out=this.withState(x,this.freq,this.g,cur,this.bb); this.dc=cur.dc.v; this.hp=cur.hp;
+    if(this.xf>0){ const pr={dc:{v:this.pdc},hp:this.php}; const prev=this.withState(x,this.pf,this.pg,pr,this.pbb); this.pdc=pr.dc.v; this.php=pr.hp;
+      const t=F(this.xf/64); out=F(F(out*F(1-t))+F(prev*t)); this.xf--; }
+    return out; }
+}
+// ---------- 床ノイズと電源うなり ----------
+class FloorNoise{
+  constructor(sr,pink){ this.pink=pink!==false; this.lp=0; this.lpC=F(1-Math.exp(F(F(F(-2*PI)*Math.min(20000,F(sr*F(0.45))))/sr))); this.seed=0x12345678; this.p=[0,0,0,0,0,0,0]; this.shS=0; const fc=Math.min(500,F(sr*F(0.45)));
+    this.shC=F(1-Math.exp(F(F(F(-2*PI)*fc)/sr))); this.shG=F(F(Math.pow(10,F(-16/20)))-1); }
+  process(){ this.seed=(Math.imul(this.seed,196314165)+907633515)>>>0;
+    const w=F(F(F(2*F(this.seed))/4294967296)-1), p=this.p;
+    if(!this.pink){ this.lp=F(this.lp+F(this.lpC*F(w-this.lp))); this.shS=F(this.shS+F(this.shC*F(this.lp-this.shS))); return F(this.lp+F(this.shG*F(this.lp-this.shS))); }
+    p[0]=F(F(F(0.99886)*p[0])+F(w*F(0.0555179))); p[1]=F(F(F(0.99332)*p[1])+F(w*F(0.0750759))); p[2]=F(F(F(0.96900)*p[2])+F(w*F(0.1538520)));
+    p[3]=F(F(F(0.86650)*p[3])+F(w*F(0.3104856))); p[4]=F(F(F(0.55)*p[4])+F(w*F(0.5329522))); p[5]=F(F(F(-0.7616)*p[5])-F(w*F(0.0168980)));
+    let pk=F(F(F(F(F(F(p[0]+p[1])+p[2])+p[3])+p[4])+p[5])+p[6]); pk=F(pk+F(w*F(0.5362))); p[6]=F(w*F(0.115926));
+    const po=F(pk*F(0.11)); this.shS=F(this.shS+F(this.shC*F(po-this.shS))); return F(po+F(this.shG*F(po-this.shS))); }
+}
+class WetNoise{ // コーラス用の床ノイズ（白色ノイズを20kHzで切り、高域を持ち上げる）
+  constructor(sr){ this.n=new FloorNoise(sr,false); const fc=Math.min(3000,F(sr*F(0.45))); this.n.shC=F(1-Math.exp(F(F(F(-2*PI)*fc)/sr))); this.n.shG=F(F(Math.pow(10,F(6/20)))-1); }
+  process(){ return this.n.process(); }
+}
+class Ripple{
+  constructor(sr,a1,a2,a3){ this.ph=0; this.inc=F(F(2*60)/sr); this.a1=F(a1); this.a2=F(a2); this.a3=F(a3); }
+  process(){ this.ph=F(this.ph+this.inc); if(this.ph>=1) this.ph=F(this.ph-1); const tp=F(F(F(2*PI)*this.ph));
+    return F(F(F(this.a1*F(Math.sin(tp)))+F(this.a2*F(Math.sin(F(2*tp)))))+F(this.a3*F(Math.sin(F(3*tp))))); }
+}
+// ---------- BBDコーラス ----------
+class ChorusLFO{ constructor(){ this.ph=0; this.inc=0; } setRate(hz,sr){ this.inc=F(hz/sr); }
+  tri(){ this.ph=F(this.ph+this.inc); if(this.ph>=1) this.ph=F(this.ph-1); return F(1-F(4*Math.abs(F(this.ph-F(0.5))))); }
+  sine(){ this.ph=F(this.ph+this.inc); if(this.ph>=1) this.ph=F(this.ph-1); return F(Math.sin(F(F(2*PI)*this.ph))); } }
+class ClickRing{ constructor(hz,Q,sr){ this.fc=F(2*F(Math.sin(F(F(PI*hz)/sr)))); this.damp=F(1/Q); this.low=0; this.band=0; }
+  process(x){ this.low=F(this.low+F(this.fc*this.band)); const high=F(F(x-this.low)-F(this.damp*this.band)); this.band=F(this.band+F(this.fc*high)); return this.low; } }
+class LeakNoise{ constructor(sr,hp){ this.seed=0xDEADBEEF; this.hs=0; this.ls=0; this.hc=F(1-Math.exp(F(F(F(-2*PI)*hp)/sr))); this.lc=F(1-Math.exp(F(F(F(-2*PI)*4000)/sr))); }
+  process(){ this.seed=(Math.imul(this.seed,196314165)+907633515)>>>0; const w=F(F(F(2*F(this.seed))/4294967296)-1);
+    this.hs=F(this.hs+F(this.hc*F(w-this.hs))); const hp=F(w-this.hs); this.ls=F(this.ls+F(this.lc*F(hp-this.ls))); return this.ls; } }
+class BBDClick{ constructor(sr){ this.cnt=-1; this.dur=Math.trunc(F(F(F(180)*F(0.001))*sr)); this.was=false; }
+  reset(){ this.cnt=-1; this.was=false; } suppress(){ this.cnt=-1; this.was=true; }
+  process(l){ const inZ=l>F(0.95); if(inZ&&!this.was) this.cnt=0; this.was=inZ;
+    if(this.cnt<0||this.cnt>=this.dur){ this.cnt=-1; return 0; }
+    const t=F(this.cnt/this.dur); this.cnt++; let out;
+    if(t<F(0.2)){ const u=F(t/F(0.2)); out=F(-F(F(Math.exp(F(-4*u)))*F(Math.sin(F(PI*u))))); }
+    else { const u=F(F(t-F(0.2))/F(1-F(0.2))); out=F(F(F(0.85)*F(Math.exp(F(-8*u))))*F(Math.sin(F(PI*u)))); }
+    return out; } }
+class BBDFilter{
+  constructor(sr){ const fc=Math.min(9661,F(sr*F(0.45))); this.gb=F(Math.tan(F(F(PI*fc)/sr))); this.a1=F(1/F(F(1+F(this.gb/F(0.7071)))+F(this.gb*this.gb)));
+    const fp=Math.min(20000,F(sr*F(0.45))); this.gp=F(Math.tan(F(F(PI*fp)/sr))); this.i1=0; this.i2=0; this.s=0; }
+  process(x){ const v3=F(x-this.i2), v1=F(F(this.a1*this.i1)+F(F(this.a1*this.gb)*v3)), v2=F(this.i2+F(this.gb*v1));
+    this.i1=F(F(2*v1)-this.i1); this.i2=F(F(2*v2)-this.i2);
+    const v=F(F(F(v2-this.s)*this.gp)/F(1+this.gp)), lp=F(this.s+v); this.s=F(lp+v); return lp; } }
+class BBDLine{
+  constructor(sr){ this.sr=F(sr); const minLen=Math.trunc(F(sr*F(0.02)))+4; let len=1; while(len<minLen) len<<=1; this.buf=new Float32Array(len); this.mask=len-1; this.w=0;
+    this.pre=new BBDFilter(sr); this.post=new BBDFilter(sr); this.sat=F(0.12); this.satS=F(0.12); }
+  hermite(fr,y0,y1,y2,y3){ const c0=y1, c1=F(F(0.5)*F(y2-y0)), c2=F(F(F(y0-F(F(2.5)*y1))+F(2*y2))-F(F(0.5)*y3)), c3=F(F(F(0.5)*F(y3-y0))+F(F(1.5)*F(y1-y2)));
+    return F(F(F(F(F(c3*fr)+c2)*fr)+c1)*fr)+c0; }
+  read(d){ let r=F(this.w-d); if(r<0) r=F(r+F(this.mask+1)); const i1=Math.trunc(r), fr=F(r-i1), m=this.mask;
+    return F(this.hermite(fr,this.buf[(i1-1)&m],this.buf[i1&m],this.buf[(i1+1)&m],this.buf[(i1+2)&m])); }
+  process(x,d,noise){ const wn=F(x+noise), fl=this.pre.process(wn); this.satS=F(this.satS+F(F(this.sat-this.satS)*F(0.001))); const sd=this.satS;
+    const sat=sd>F(0.01)?F(F(Math.tanh(F(fl*sd)))/sd):fl; this.buf[this.w&this.mask]=sat; const wet=this.read(d); this.w=(this.w+1)&this.mask; return this.post.process(wet); }
+}
+class Chorus{
+  constructor(sr){ this.sr=F(sr); this.l0=new BBDLine(sr); this.l1=new BBDLine(sr); this.lfo=new ChorusLFO();
+    this.c0=new BBDClick(sr); this.c1=new BBDClick(sr); this.s0=new BBDClick(sr); this.s1=new BBDClick(sr);
+    this.n0=new LeakNoise(sr,800); this.n1=new LeakNoise(sr,800); this.r0=new ClickRing(30,18,sr); this.r1=new ClickRing(30,18,sr);
+    this.w0=new WetNoise(sr); this.w1=new WetNoise(sr); this.rip=new Ripple(sr,7.9e-5,2.2e-5,9.8e-6);
+    this.mode=0; this.pending=0; this.sine=false; this.fade=0; this.fadeT=0; this.fadeInc=F(1/F(F(F(5)*F(0.001))*this.sr)); this.depth=0; this.depthT=0; this.gmod=1; }
+  cfg(){ const I=F(2.13); switch(this.mode){ case 1: this.lfo.setRate(F(0.514),this.sr); this.depthT=I; this.gmod=1; this.sine=false; break;
+      case 2: this.lfo.setRate(F(0.842),this.sr); this.depthT=F(1.71); this.gmod=F(F(1.71)/I); this.sine=false; break;
+      case 3: this.lfo.setRate(F(7.85),this.sr); this.depthT=F(0.236); this.gmod=F(F(0.236)/I); this.sine=true; break; } }
+  supp(){ this.c0.suppress(); this.c1.suppress(); this.s0.suppress(); this.s1.suppress(); this.r0.low=this.r0.band=0; this.r1.low=this.r1.band=0; }
+  setMode(m){ if(m===this.mode&&m===this.pending) return;
+    if(this.mode>0&&m>0){ this.pending=m; this.fadeT=0; return; }
+    this.pending=m; this.mode=m; if(this.mode===0){ this.fadeT=0; return; }
+    this.cfg(); this.fadeT=1; if(this.fade<=0) this.fade=this.fadeInc; this.supp(); }
+  process(x){ x=F(x);
+    if(this.fade<this.fadeT) this.fade=Math.min(F(this.fade+this.fadeInc),this.fadeT); else if(this.fade>this.fadeT) this.fade=Math.max(F(this.fade-this.fadeInc),this.fadeT);
+    if(this.fade<=0&&this.pending!==this.mode){ this.mode=this.pending; if(this.mode>0){ this.cfg(); this.depth=this.depthT; this.fadeT=1; this.supp(); } }
+    this.depth=F(this.depth+F(F(this.depthT-this.depth)*this.fadeInc));
+    const lfo=this.sine?this.lfo.sine():this.lfo.tri(), C=F(3.30), trim=F(0.015);
+    let d0=F(F(C+F(this.depth*lfo))*F(1-trim)), d1=F(F(C-F(this.depth*lfo))*F(1+trim)); d0=Math.max(d0,F(0.1)); d1=Math.max(d1,F(0.1));
+    const s0=F(F(d0*F(0.001))*this.sr), s1=F(F(d1*F(0.001))*this.sr);
+    let k0=F(256/F(F(2*d0)*F(0.001))), k1=F(256/F(F(2*d1)*F(0.001))); k0=Math.max(k0,5000); k1=Math.max(k1,5000);
+    const lm=F(0.0126), inv=this.depth>F(1e-9)?F(1/this.depth):0;
+    const lf0=F(F(d0-C)*inv), lf1=F(F(d1-C)*inv), ln0=F(F(lf0+1)*F(0.5)), ln1=F(F(lf1+1)*F(0.5));
+    const la0=F(this.depth*F(lm+F(F(1-lm)*ln0))), la1=F(this.depth*F(lm+F(F(1-lm)*ln1)));
+    const nn0=this.n0.process(), nn1=this.n1.process();
+    const wp0=F(F(this.w0.process()*F(1.8e-3))*1), wp1=F(F(this.w1.process()*F(1.8e-3))*1);
+    const cp0=F(F(this.c0.process(F(-lfo))*F(0.11))*this.gmod), cp1=F(F(this.c1.process(lfo)*F(0.11))*this.gmod);
+    const cs0=F(F(this.s0.process(lfo)*F(0.022))*this.gmod), cs1=F(F(this.s1.process(F(-lfo))*F(0.022))*this.gmod);
+    const lk=F(8.8e-3);
+    const in0=F(F(F(wp0+F(F(nn0*lk)*la0))+cp0)-cs0), in1=F(F(F(wp1+F(F(nn1*lk)*la1))+cp1)-cs1);
+    let wet0=this.l0.process(x,s0,in0), wet1=this.l1.process(x,s1,in1);
+    const Ct=F(4468), ic=F(1/40000), gt=F(0.04);
+    const g0=F(F(1+gt)*F(1-F(Ct*F(F(1/k0)-ic)))), g1=F(F(1-gt)*F(1-F(Ct*F(F(1/k1)-ic))));
+    wet0=F(wet0*g0); wet1=F(wet1*g1);
+    wet0=F(wet0+F(F(this.r0.process(cp0)*F(0.06))*1)); wet1=F(wet1+F(F(this.r1.process(cp1)*F(0.06))*1));
+    const rp=F(this.rip.process()*1); wet0=F(wet0+rp); wet1=F(wet1+rp);
+    const dry=F(1-F(this.fade*F(1-F(0.863)))), wm=F(this.fade*F(1.257));
+    return [F(F(dry*x)+F(wm*wet0)),F(F(dry*x)+F(wm*wet1))]; }
+}
+// ---------- 出口全体 ----------
+class OutputStage{
+  constructor(sr){ this.sr=F(sr); this.hpf=new HPF(sr); this.floor=new FloorNoise(sr); this.fripple=new Ripple(sr,1.8e-5,8.9e-6,6.3e-6); this.chorus=new Chorus(sr);
+    this.dacCoeff=F(1-Math.exp(F(-1/F(F(0.001)*this.sr)))); this.vcaLevel=1; this.vcaSmooth=1; this.lpCoeff=F(1-Math.exp(F(F(F(-2*PI)*100000)/this.sr))); this.lp=0; this.master=1; this.masterSmooth=1; }
+  setVcaLevel(v){ const dB=F(-10+F(20*F(v))); this.vcaLevel=F(Math.pow(10,F(dB/20))); }
+  process(inp,L,R,n){
+    for(let s=0;s<n;s++){ let x=this.hpf.process(inp[s]);
+      let nz=F(F(this.floor.process()*F(1.5e-3))*1); nz=F(nz+F(this.fripple.process()*1)); x=F(x+nz);
+      this.vcaSmooth=F(this.vcaSmooth+F(F(this.vcaLevel-this.vcaSmooth)*this.dacCoeff)); x=F(x*this.vcaSmooth);
+      this.lp=F(this.lp+F(this.lpCoeff*F(x-this.lp))); const [l,r]=this.chorus.process(this.lp);
+      this.masterSmooth=F(this.masterSmooth+F(F(this.master-this.masterSmooth)*F(0.001)));
+      L[s]=F(l*this.masterSmooth); R[s]=F(r*this.masterSmooth); } }
+}
+// ---pure-end
+if(typeof module!=='undefined') module.exports={HPF,FloorNoise,Ripple,Chorus,OutputStage};
+
+return module.exports; })();
+__m.engine106=(()=>{ const module={exports:{}};
+// ---pure-start
+// kr106 の声(Voice)とエンジン(DSP)の移植。ポリI(実機の声割り当て)、106モード、PolyBLEPオシレーター。
+const F=Math.fround;
+const D=(typeof require!=='undefined')?{...require('./osc106.js'),...require('./fw106.js'),...require('./vcf106.js'),...require('./data106.js')}:self.KR;
+const P=(typeof require!=='undefined')?require('./post106.js'):self.KR;
+const {Osc,Noise,subLevel,noiseLevel,ADSR106,LFO106,TICK_RATE,ENV_MAX,VCF,Down2,VCA_HW,V4HZ}=D;
+const u16=x=>x&0xFFFF, u8=x=>x&0xFF;
+// --- 実機ファームウェアの整数計算（KR106VcfFreqJ106.h） ---
+const mul8x16hi=(c,v)=>u16((c*v)>>>8);
+function calcVcfFreq(cutoff,lfoSig,bendAmt,envMod,keyTrack,lfoPol,bendPol,envPol,envelope,pitch){
+  let ea=cutoff, ov=false;
+  const add=(a,b)=>{ const r=a+b; if(r>0xFFFF) ov=false; return u16(r); };
+  const sub=(a,b)=>{ if(b>a) ov=true; return u16(a-b); };
+  ea=lfoPol?sub(ea,lfoSig):add(ea,lfoSig);
+  ea=bendPol?sub(ea,bendAmt):add(ea,bendAmt);
+  const se=mul8x16hi(envMod,envelope); ea=envPol?add(ea,se):sub(ea,se);
+  const ps=u16((pitch>>2)+(pitch>>3)), MC=0x1680;
+  if(ps>MC) ea=add(ea,mul8x16hi(keyTrack,ps-MC)); else ea=sub(ea,mul8x16hi(keyTrack,MC-ps));
+  if(ea>0x3FFF) return ov?0:0x3FFF; return ea; }
+const calcVcfLfoSignal=(lfoToVcf,depthScalar,lfoVal)=>u16((u8((lfoToVcf*depthScalar)>>8)*lfoVal)>>>9);
+const calcVcfBendAmt=(sens,bendVal)=>u16((sens*bendVal)>>4);
+function dacToHz(dac,frqTrim,widthTrim){ const cv=F(F(dac*widthTrim)+frqTrim); let i=Math.trunc(F(cv+F(0.5))); if(i<0)i=0; if(i>16383)i=16383; return V4HZ[i>>2]; }
+function vcaGain(env){ const idx=F(env*255); let i0=Math.min(Math.trunc(idx),254); const fr=F(idx-i0); return F(VCA_HW[i0]+F(fr*F(VCA_HW[i0+1]-VCA_HW[i0]))); }
+function dcoLfoDepth106(t){ t=F(t); t=F(t/F(F(1+F(5*t))-F(F(5*t)*t))); const i=F(t*127); if(i<3) return 0; let c;
+  if(i<64) c=F(i-2); else if(i<96) c=F(62+F(2*F(i-64))); else c=Math.min(255,F(128+F(4*F(i-96)))); return F(F(c/255)*4); }
+// --- 声ごとの個体差（InitVariance と同じ乱数。variance=falseなら全部ゼロ） ---
+const SLOT=[0,1,2,3,4,5,1,2,3,4], PH0=2.2055;
+const VCF_PH=[2.2055,2.4929,2.7803,3.0677,3.3552,3.6426].map(x=>F(F(F(x)-F(PH0))/F(4.2335)));
+const VCA_PH=[2.3308,2.6182,2.9057,3.1931,3.4805,4.0451].map(x=>F(F(F(x)-F(PH0))/F(4.2335)));
+function variance(idx){ let seed=(Math.imul(idx,2654435761)+0x46756E6B)>>>0;
+  const rng=()=>{ seed=(Math.imul(seed,196314165)+907633515)>>>0; return F(F(F(F(seed)/F(4294967295))*2)-1); };
+  const fo=rng(); const frq=F(rng()*10); const wid=F(1+F(rng()*F(F(10)/1200))); const vca=F(1+F(rng()*F(0.024))); const pmin=F(rng()*F(0.02)); const pmax=F(rng()*F(0.02));
+  return {frqTrim:frq,widthTrim:wid,vcaScale:vca,pwMin:pmin,pwMax:pmax}; }
+class Voice{
+  constructor(sr,os,idx,useVariance,osInit){
+    this.sr=F(sr); this.os=os; this.idx=idx; const slot=SLOT[idx]; this.vcfPhase=VCF_PH[slot]; this.vcaPhase=VCA_PH[slot];
+    const v=useVariance?variance(idx):{frqTrim:0,widthTrim:1,vcaScale:1,pwMin:0,pwMax:0}; Object.assign(this,v);
+    const oi=osInit||4;                       // C++は最初の設定(4倍)のまま残る部分がある。同じにする
+    this.osc=new Osc(sr*oi,true); this.adsr=new ADSR106(sr); this.vcf=new VCF(sr); this.vcf.overScale=F(1/os); this.vcf.os=os;
+    this.vcaSlewCoeff=F(1-Math.exp(-1/F(F(0.000687)*this.sr))); this.vcfSlewCoeff=F(1-Math.exp(-1/F(F(0.000522)*this.sr)));
+    const fs=F(this.sr*oi), fr=F(F(1.59)/F(fs*F(0.5))); this.dcG=F(Math.tan(F(F(fr*F(Math.PI))*F(0.5)))); this.dcOscS=0; this.dcVcfS=0;
+    this.invNyq=F(1/F(this.sr*F(0.5))); this.fwStep=F(TICK_RATE/this.sr); this.fwAccum=0;
+    this.pitch=0; this.glide=-100; this.portaT=0; this.portaStep=0; this.velocity=0; this.vcaSlew=0; this.vcfSlew=0; this.lastPeak=0; this.lfoEnvAmp=0;
+    this.fwEnvPending=0; this.fwEnvNext=0; this.dacPending=0; this.dacNext=0; this.vcfUpd=false; this.vcaUpd=false;
+    // つまみの値
+    this.dcoLfo=0; this.dcoPwm=0; this.dcoSub=1; this.dcoNoise=0; this.vcfRes=0; this.cutoffInt=0; this.envModInt=0; this.keyTrackInt=0; this.lfoDepthInt=0; this.bendSensInt=0;
+    this.sawOn=true; this.pulseOn=true; this.subOn=false; this.pwmMode=0; this.envInvert=1; this.vcaMode=0; this.octTranspose=0; this.rawBend=0; this.bendDco=0; this.bendLfo=0; this.bendModAmt=0; this.bendVcf=0; this.pitchOffset=0; }
+  // ポルタメント: つまみ t(0〜1)。0=オフ（すぐ目的の音程）。元はファームウェアの表を滑らかな式で再現したもの
+  setPorta(t){ t=F(t); let semi=0;
+    if(t!==0){ const i=F(t*127); let c; if(i<=25) c=F(255-F(8*F(i-1))); else if(i<=47) c=F(63-F(2*F(i-25))); else c=Math.round(F(18*F(Math.pow(F(0.9625),F(i-48)))));
+      semi=F(F(c*TICK_RATE)/256); }
+    this.portaT=t; this.portaStep=F(semi/F(12*this.sr)); }
+  busy(){ return this.adsr.state!==3||this.adsr.gateEnv>0; }
+  pitch88(){ const gm=F(F(this.glide*12)+69); return Math.min(Math.max(Math.trunc(F(gm*256)),0),127<<8); }
+  firmwareTick(lfoRaw){
+    this.adsr.tick(); this.fwEnvPending=F(this.adsr.envInt/ENV_MAX);
+    const lfoVal=u16(Math.trunc(F(Math.abs(lfoRaw)*0x1FFF))), pol=lfoRaw<0, ds=u8(Math.trunc(F(this.lfoEnvAmp*255)));
+    const sig=calcVcfLfoSignal(this.lfoDepthInt,ds,lfoVal);
+    const bv=u8(Math.trunc(F(Math.abs(this.rawBend)*255))), bpol=this.rawBend<0, bamt=calcVcfBendAmt(this.bendSensInt,bv);
+    this.dacPending=calcVcfFreq(this.cutoffInt,sig,bamt,this.envModInt,this.keyTrackInt,pol,bpol,this.envInvert>0,this.adsr.envInt,this.pitch88()); }
+  trigger(level,isRetrig){
+    this.velocity=F(Math.sqrt(F(level))); const np=F(this.pitch); if(this.glide<-10) this.glide=np;   // まだ鳴ったことのない声だけ、すぐ目的の音程へ（ポルタメントが効いていても止まっていても同じ。kr106と同じ動き）
+    this.adsr.noteOn(); this.fwEnvPending=this.fwEnvNext=this.adsr.envNext;
+    const bv=u8(Math.trunc(F(Math.abs(this.rawBend)*255))), bpol=this.rawBend<0, bamt=calcVcfBendAmt(this.bendSensInt,bv);
+    this.dacPending=this.dacNext=calcVcfFreq(this.cutoffInt,0,bamt,this.envModInt,this.keyTrackInt,false,bpol,this.envInvert>0,this.adsr.envInt,this.pitch88());
+    if(!isRetrig) this.vcaSlew=0; }
+  release(){ this.adsr.noteOff(); }
+  dcOsc(x){ const v=F(F(F(x-this.dcOscS)*this.dcG)/F(1+this.dcG)), lp=F(this.dcOscS+v); this.dcOscS=F(lp+v); return F(x-lp); }
+  dcVcf(x){ const v=F(F(F(x-this.dcVcfS)*this.dcG)/F(1+this.dcG)), lp=F(this.dcVcfS+v); this.dcVcfS=F(lp+v); return F(x-lp); }
+  // lfo/lfoRaw/noise: ブロックぶんのバッファ。mix: 4倍(2倍)レートのミックスバス
+  process(lfoBuf,rawBuf,noiseBuf,mix,n){
+    const os=this.os, target=F(this.pitch), gl=this.portaStep>0; let baseFreq=0;
+    if(!gl){ this.glide=target; baseFreq=F(440*F(Math.pow(2,target))); }
+    const noiseAT=this.dcoNoise>0?this.dcoNoise:0, pwMin=F(0.5+this.pwMin), pwMax=F(0.95+this.pwMax);
+    for(let i=0;i<n;i++){
+      const lfo=lfoBuf[i], lfoRaw=rawBuf[i];
+      if(gl){ const diff=F(target-this.glide); if(Math.abs(diff)>this.portaStep) this.glide=F(this.glide+(diff>0?this.portaStep:-this.portaStep)); else this.glide=target; baseFreq=F(440*F(Math.pow(2,this.glide))); }
+      this.fwAccum=F(this.fwAccum+this.fwStep);
+      if(this.fwAccum>=1){ this.fwAccum=F(this.fwAccum-1); this.firmwareTick(lfoRaw); this.vcfUpd=false; this.vcaUpd=false; }
+      if(!this.vcfUpd&&this.fwAccum>=this.vcfPhase){ this.dacNext=this.dacPending; this.vcfUpd=true; }
+      if(!this.vcaUpd&&this.fwAccum>=this.vcaPhase){ this.fwEnvNext=this.fwEnvPending; this.vcaUpd=true; }
+      const env=this.fwEnvNext; this.adsr.env=env;
+      { const up=this.adsr.state===0||this.adsr.state===1; this.adsr.gateEnv=Math.min(Math.max(F(this.adsr.gateEnv+(up?F(1/32):-F(1/32))),0),1); }
+      let pw; switch(this.pwmMode){ case -1: pw=F(F(this.dcoPwm*F(1+lfoRaw))*F(0.5)); break; case 1: pw=F(this.dcoPwm*env); break; default: pw=this.dcoPwm; }
+      pw=F(pwMin+F(pw*F(pwMax-pwMin)));
+      const lfoSemi=F(lfo*F(this.dcoLfo+F(this.bendModAmt*this.bendLfo)));
+      const pitchMod=F(F(F(F(this.octTranspose/12)+this.pitchOffset)+F(lfoSemi/12))+F(this.rawBend*this.bendDco));
+      const freq=F(baseFreq*F(Math.pow(2,pitchMod))), cps=F(freq/this.sr);
+      if(cps<=0||cps>=0.5) continue;
+      let hz=dacToHz(this.dacNext,this.frqTrim,this.widthTrim), vcfCPS=F(hz*this.invNyq);
+      this.vcfSlew=F(this.vcfSlew+F(this.vcfSlewCoeff*F(vcfCPS-this.vcfSlew))); vcfCPS=this.vcfSlew;
+      this.vcf.trackInputEnv(this.lastPeak); this.vcf.updateCoeffs(vcfCPS,this.vcfRes);
+      const vcaRaw=this.vcaMode?((this.adsr.state!==2&&this.adsr.state!==3)?1:0):env;
+      this.vcaSlew=F(this.vcaSlew+F(this.vcaSlewCoeff*F(vcaRaw-this.vcaSlew)));
+      const gain=F(F(F(vcaGain(this.vcaSlew)*this.velocity))*this.vcaScale);
+      const cpsOS=F(cps/os), noise=noiseAT>0?F(F(noiseBuf[i]*K_NOISE)*noiseAT):0; let peak=0;
+      for(let k=0;k<os;k++){
+        let s=this.osc.process(cpsOS,pw,this.sawOn,this.pulseOn,this.subOn,this.dcoSub); s=F(s+noise); s=this.dcOsc(s);
+        mix[i*os+k]=F(mix[i*os+k]+F(this.dcVcf(this.vcf.sample(s))*gain)); const a=Math.abs(s); if(a>peak) peak=a; }
+      this.lastPeak=peak; } }
+}
+const K_NOISE=D.K.noise;
+class Engine{
+  constructor(sr,opts){ opts=opts||{}; this.sr=F(sr); this.os=opts.oversample||2; this.block=opts.block||512;
+    this.voices=[]; for(let i=0;i<6;i++){ const v=new Voice(sr,this.os,i,!!opts.variance,4); this.voices.push(v); }
+    this.voiceNote=new Array(6).fill(-1); this.voiceTbl=[0,1,2,3,4,5]; this.lastNote=new Array(6).fill(-1); this.everPlayed=new Array(6).fill(false); this.keysDown=new Set();
+    this.lfo=new LFO106(sr); this.noise=new Noise(sr); this.lfoAccum=0; this.lfoStep=F(TICK_RATE/this.sr);
+    this.down1=new Down2(); this.down2=new Down2(); this.busState=0; this.busCoeff=F(1-Math.exp(-2*F(Math.PI)*30000/F(this.sr*this.os)));
+    this.out=new P.OutputStage(sr); this.tmp=new Float32Array(4096); this.lfoBuf=new Float32Array(4096); this.rawBuf=new Float32Array(4096); this.noiseBuf=new Float32Array(4096); this.mix=new Float32Array(4096*4); }
+  // --- つまみ（kr106のSetParamと同じ変換）。value は 0〜1 (PWMは byte/105) ---
+  setParam(name,x){ x=F(x); const V=this.voices;
+    switch(name){
+      case 'lforate': this.lfo.setRate(x); break;
+      case 'lfodelay': this.lfo.setDelay(x); break;
+      case 'dcolfo': { const d=dcoLfoDepth106(x); V.forEach(v=>v.dcoLfo=d); break; }
+      case 'pwm': V.forEach(v=>v.dcoPwm=x); break;
+      case 'sub': { const l=subLevel(x); V.forEach(v=>v.dcoSub=l); break; }
+      case 'noise': { const l=noiseLevel(x); V.forEach(v=>v.dcoNoise=l); break; }
+      case 'vcffreq': { const c=u16(Math.trunc(F(x*0x3F80))); V.forEach(v=>v.cutoffInt=c); break; }
+      case 'vcfreso': V.forEach(v=>v.vcfRes=x); break;
+      case 'vcfenvd': { const e=u8(Math.trunc(F(x*254))); V.forEach(v=>v.envModInt=e); break; }
+      case 'vcflfo': { const e=u8(Math.trunc(F(x*254))); V.forEach(v=>v.lfoDepthInt=e); break; }
+      case 'vcfkybd': { const e=u8(Math.trunc(F(x*254))); V.forEach(v=>v.keyTrackInt=e); break; }
+      case 'envA': V.forEach(v=>v.adsr.setAttack(x)); break;
+      case 'envD': V.forEach(v=>v.adsr.setDecay(x)); break;
+      case 'envS': V.forEach(v=>v.adsr.setSustain(Math.max(x,F(0.001)))); break;
+      case 'envR': V.forEach(v=>v.adsr.setRelease(x)); break;
+      case 'pulse': V.forEach(v=>v.pulseOn=x>0.5); break;
+      case 'saw': V.forEach(v=>v.sawOn=x>0.5); break;
+      case 'subsw': V.forEach(v=>v.subOn=x>0.5); break;
+      case 'pwmmode': V.forEach(v=>v.pwmMode=Math.trunc(x)-1); break;
+      case 'envinv': V.forEach(v=>v.envInvert=Math.trunc(x)!==0?-1:1); break;
+      case 'vcamode': V.forEach(v=>v.vcaMode=Math.trunc(x)); break;
+      case 'oct': { const semi=(Math.trunc(x)-1)*12; V.forEach(v=>v.octTranspose=semi); break; }
+    } }
+  setPorta(t){ this.voices.forEach(v=>v.setPorta(t)); }
+  // 音色(raw 18バイト)を反映。前回から変わった項目だけ更新する（つまみ操作中にLFOの遅れ等がやり直されないように）
+  applyRaw(r){ const o=this._raw, ch=i=>!o||o[i]!==r[i], sl=i=>r[i]/127, a=r[16], b=r[17];
+    if(ch(0)) this.setParam('lforate',sl(0)); if(ch(1)) this.setParam('lfodelay',sl(1)); if(ch(2)) this.setParam('dcolfo',sl(2)); if(ch(3)) this.setParam('pwm',Math.min(r[3],105)/105);
+    if(ch(4)) this.setParam('noise',sl(4)); if(ch(5)) this.setParam('vcffreq',sl(5)); if(ch(6)) this.setParam('vcfreso',sl(6)); if(ch(7)) this.setParam('vcfenvd',sl(7));
+    if(ch(8)) this.setParam('vcflfo',sl(8)); if(ch(9)) this.setParam('vcfkybd',sl(9)); if(ch(10)){ this.vcaLevelParam=sl(10); this.out.setVcaLevel(this.vcaLevelParam); }
+    if(ch(11)) this.setParam('envA',sl(11)); if(ch(12)) this.setParam('envD',sl(12)); if(ch(13)) this.setParam('envS',sl(13)); if(ch(14)) this.setParam('envR',sl(14)); if(ch(15)) this.setParam('sub',sl(15));
+    if(ch(16)){ this.setParam('oct',a&4?2:a&2?1:0); this.setParam('pulse',a&8?1:0); this.setParam('saw',a&16?1:0); this.chorus=(a&0x20)?0:((a&0x40)?1:2); this.out.chorus.setMode(this.chorus); }
+    if(ch(17)){ this.setParam('pwmmode',b&1?1:0); this.setParam('envinv',b&2?1:0); this.setParam('vcamode',b&4?1:0); this.hpfParam=3-((b>>3)&3); this.out.hpf.setMode(this.hpfParam); }
+    if(!o) this.setParam('subsw',1); this._raw=Uint8Array.from(r); }
+  loadRaw(r){ this._raw=null; this.applyRaw(r); }
+  // ステレオで最終出力(L,R)まで作る
+  processStereo(L,R,n){ this.processBlock(this.tmp,n); this.out.process(this.tmp,L,R,n); }
+  // --- 声の割り当て: ポリI（実機の声テーブル） ---
+  findVoice(note){ const nv=6, tbl=this.voiceTbl; if(this.voiceNote[tbl[nv-1]]>=0) return -1;
+    let restart=-1, firstFree=-1;
+    for(let pos=nv-1;pos>=0;pos--){ const vi=tbl[pos]; if(this.voiceNote[vi]>=0){ firstFree=pos+1; break; } if(this.everPlayed[vi]&&this.lastNote[vi]===note){ restart=pos; break; } }
+    if(firstFree<0) firstFree=0;
+    if(restart>=0){ for(let p=restart;p>0;p--){ const t=tbl[p]; tbl[p]=tbl[p-1]; tbl[p-1]=t; } return tbl[0]; }
+    return tbl[firstFree]; }
+  noteOn(note,vel){ if(note<0||note>=128||this.keysDown.has(note)) return; this.keysDown.add(note);
+    const vi=this.findVoice(note); if(vi<0) return; if(this.voiceNote[vi]>=0) this.voiceNote[vi]=-1;
+    const v=this.voices[vi]; v.pitch=(note-69)/12; v.trigger(1,v.busy()); this.voiceNote[vi]=note; this.lastNote[vi]=note; this.everPlayed[vi]=true; }
+  noteOff(note){ if(!this.keysDown.has(note)) return; this.keysDown.delete(note);
+    const nv=6,tbl=this.voiceTbl; let found=-1; for(let pos=0;pos<nv;pos++) if(this.voiceNote[tbl[pos]]===note){ found=pos; break; } if(found<0) return;
+    const vi=tbl[found]; this.voices[vi].release(); this.voiceNote[vi]=-1; for(let p=found;p<nv-1;p++){ const t=tbl[p]; tbl[p]=tbl[p+1]; tbl[p+1]=t; } }
+  // n個のサンプルを作り、ミックス後(HPFより前)の信号を out に書く
+  processBlock(out,n){
+    const os=this.os; const busy=this.voices.some(v=>v.busy()), gated=this.voiceNote.some(x=>x>=0); this.lfo.setGate(gated);
+    for(let s=0;s<n;s++){ this.lfoAccum=F(this.lfoAccum+this.lfoStep); if(this.lfoAccum>=1){ this.lfoAccum=F(this.lfoAccum-1); this.lfo.tick(); }
+      this.lfoBuf[s]=F(this.lfo.tri*this.lfo.ampInt); this.rawBuf[s]=this.lfo.tri; this.noiseBuf[s]=this.noise.process(); }
+    const mix=this.mix; mix.fill(0,0,n*os);
+    this.voices.forEach(v=>{ v.lfoEnvAmp=this.lfo.ampInt; v.process(this.lfoBuf,this.rawBuf,this.noiseBuf,mix,n); });
+    for(let k=0;k<n*os;k++){ this.busState=F(this.busState+F(this.busCoeff*F(mix[k]-this.busState))); mix[k]=this.busState; }
+    if(os===4){ for(let s=0;s<n;s++){ const m=s*4; const a=this.down2.process(mix[m],mix[m+1]), b=this.down2.process(mix[m+2],mix[m+3]); out[s]=this.down1.process(a,b); } }
+    else if(os===2){ for(let s=0;s<n;s++) out[s]=this.down1.process(mix[s*2],mix[s*2+1]); }
+    else for(let s=0;s<n;s++) out[s]=mix[s]; }
+}
+// 画面側とのやりとり用の窓口。メッセージ {t:'raw'|'on'|'off'|'os'|'master'|'limit'|'panic'}
+function makeHost(sr,os){
+  let eng=new Engine(sr,{oversample:os,variance:true}), raw=null, master=0.3, limit=true, porta=0;
+  eng.out.master=eng.out.masterSmooth=master;
+  const clip=(x)=>{ const a=x<0?-x:x; if(a<0.8) return x; const y=0.8+0.2*Math.tanh((a-0.8)/0.2); return x<0?-y:y; };
+  return {
+    handle(m){ switch(m.t){
+      case 'raw': raw=Uint8Array.from(m.raw); eng.applyRaw(raw); break;
+      case 'on': eng.noteOn(m.n,127); break;
+      case 'off': eng.noteOff(m.n); break;
+      case 'os': eng=new Engine(sr,{oversample:m.v,variance:true}); eng.out.master=eng.out.masterSmooth=master; eng.setPorta(porta); if(raw) eng.applyRaw(raw); break;
+      case 'porta': porta=m.v; eng.setPorta(m.v); break;
+      case 'master': master=m.v; eng.out.master=m.v; break;
+      case 'limit': limit=!!m.v; break;
+      case 'panic': for(let n=0;n<128;n++) eng.noteOff(n); break; } },
+    process(L,R,n){ eng.processStereo(L,R,n); if(limit) for(let i=0;i<n;i++){ L[i]=clip(L[i]); R[i]=clip(R[i]); } } };
+}
+// ---pure-end
+if(typeof module!=='undefined') module.exports={makeHost,Engine,Voice,calcVcfFreq,calcVcfLfoSignal,dacToHz,vcaGain,dcoLfoDepth106,variance};
+
+return module.exports; })();
+const makeHost=__m.engine106.makeHost;
+
+</script>
+<script>
+// ============ 1. つまみの一覧（ここを書き換えると、つまみを増やしたり変えたりできます） ============
+// k=名前（syxの項目と同じ） t=表示名 max=最大値 v=最初の値
+const NUM=(k,t,v,max=127)=>({k,t,min:0,max,v,int:1}), SEL=(k,t,o,v)=>({k,t,sel:o,v});
+const GLB=(k,t,v,max=127)=>({k,t,min:0,max,v,int:1,g:1});     // 音色(syx)に入らない、全体の設定
+const GROUPS = [
+ {n:'PORTAMENTO', c:'#b0b0b0', items:[GLB('porta','RATE',0)]},
+ {n:'LFO', c:'#2fb7c9', items:[NUM('lforate','RATE',40), NUM('lfodely','DELAY',0)]},
+ {n:'DCO', c:'#f0a030', items:[
+   NUM('dcolfo','LFO',0), NUM('pwm','PWM',60,105), SEL('pwmmode','PWM元',['LFO','MANUAL'],1), SEL('oct','RANGE',["16'","8'","4'"],1),
+   SEL('pulse','PULSE',['OFF','ON'],1), SEL('saw','SAW',['OFF','ON'],1), NUM('sub','SUB',0), NUM('noise','NOISE',0)]},
+ {n:'HPF', c:'#9aa7b4', items:[SEL('hpf','HPF',['0 BASS','1 FLAT','2','3'],1)]},
+ {n:'VCF', c:'#e8392b', items:[NUM('vcffreq','FREQ',80), NUM('vcfreso','RES',30), NUM('vcfenvd','ENV',50), NUM('vcflfo','LFO',0), NUM('vcfkybd','KYBD',64), SEL('envinv','ENV向き',['NORM','INV'],0)]},
+ {n:'VCA', c:'#a98bff', items:[NUM('vcalevl','LEVEL',64), SEL('vcamode','MODE',['ENV','GATE'],0)]},
+ {n:'ENV', c:'#8bc34a', items:[NUM('envA','A',5), NUM('envD','D',50), NUM('envS','S',90), NUM('envR','R',40)]},
+ {n:'CHORUS', c:'#e87fb0', items:[SEL('chorus','CHORUS',['OFF','I','II'],1)]}
+];
+
+// ============ 2. 画面（つまみ）を作る ============
+const S = {}, SPEC = {};
+const panel=document.getElementById('panel');
+GROUPS.forEach(g=>{
+  const sec=document.createElement('section'); sec.style.setProperty('--c',g.c);
+  sec.innerHTML='<h2>'+g.n+'</h2>';
+  g.items.forEach(sp=>{
+    SPEC[sp.k]=sp; S[sp.k]=sp.v;
+    const lb=document.createElement('label');
+    lb.innerHTML=sp.sel
+      ? '<span>'+sp.t+'</span><select data-k="'+sp.k+'">'+sp.sel.map((o,i)=>'<option value="'+i+'"'+(i===sp.v?' selected':'')+'>'+o+'</option>').join('')+'</select>'
+      : '<span>'+sp.t+'</span><input type="range" min="0" max="'+sp.max+'" step="1" value="'+sp.v+'" data-k="'+sp.k+'"><output>'+sp.v+'</output>';
+    sec.appendChild(lb);
+  });
+  panel.appendChild(sec);
+});
+panel.addEventListener('input',e=>{
+  const k=e.target.dataset.k; if(!k) return; const sp=SPEC[k];
+  S[k]=+e.target.value; if(!sp.sel) e.target.nextElementSibling.textContent=S[k];
+  if(sp.g){ sendGlobal(); return; }
+  apply();
+});
+
+// ============ 3〜4. 音の部品と声（エンジン）: 本物のkr106と数字で比べて確かめたもの ============
+// 上の <script type="text/plain" id="engsrc"> に入っています。AudioWorkletの中でも、通常の計算でも、同じ物を使います。
+const ENG=document.getElementById('engsrc').textContent;
+let C=null, port=null, host=null, mode='', os=2; const pendingMsgs=[];
+function send(m){ if(port) port.postMessage(m); else if(host) host.handle(m); else pendingMsgs.push(m); }
+function init(){
+  if(C){ if(C.state==='suspended') C.resume(); return; }
+  C=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+  const flush=()=>{ pendingMsgs.splice(0).forEach(send); };
+  const startFallback=()=>{                                          // AudioWorkletが使えないとき: 通常の計算で鳴らす
+    if(port||host) return; host=new Function(ENG+';return makeHost;')()(C.sampleRate,os);
+    const sp=C.createScriptProcessor(1024,0,2); sp.onaudioprocess=e=>host.process(e.outputBuffer.getChannelData(0),e.outputBuffer.getChannelData(1),1024);
+    sp.connect(C.destination); window._sp=sp; mode='ScriptProcessor（通常方式）'; $id('eng').textContent='発音方式: '+mode; flush(); };
+  try{
+    const src=ENG+`;class J106 extends AudioWorkletProcessor{constructor(o){super();this.h=makeHost(sampleRate,o.processorOptions.os);this.port.onmessage=e=>this.h.handle(e.data);}
+      process(i,o){const out=o[0];this.h.process(out[0],out[1]||out[0],out[0].length);return true;}}registerProcessor('juno106',J106);`;
+    const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+    C.audioWorklet.addModule(url).then(()=>{
+      if(host) return;
+      const n=new AudioWorkletNode(C,'juno106',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{os}});
+      n.connect(C.destination); port=n.port; mode='AudioWorklet'; $id('eng').textContent='発音方式: '+mode; flush();
+    }).catch(startFallback);
+    setTimeout(()=>{ if(!port) startFallback(); },2500);              // 返事がなくても、通常方式で鳴らし始める
+  }catch(e){ startFallback(); }
+  send({t:'master',v:$id('vol').value/100*0.4}); send({t:'limit',v:$id('lim').checked}); sendGlobal(); apply();
+}
+const noteOn=n=>{ init(); send({t:'on',n}); }, noteOff=n=>send({t:'off',n});
+const sendGlobal=()=>send({t:'porta',v:S.porta/127});     // ポルタメント: 0=オフ
+function apply(){ send({t:'raw',raw:Array.from(current())}); }
+$id=i=>document.getElementById(i);
+$id('vol').oninput=e=>send({t:'master',v:e.target.value/100*0.4});
+$id('lim').onchange=e=>send({t:'limit',v:e.target.checked});
+$id('osq').onchange=e=>{ os=+e.target.value; send({t:'os',v:os}); };
+
+// ============ 5. 画面の鍵盤・パソコンのキー・MIDIキーボード ============
+const LOW=48, HIGH=84, kb=document.getElementById('kb'), keyEl={};
+const isBlack=n=>[1,3,6,8,10].includes(n%12);
+let wi=0; const whites=[]; for(let n=LOW;n<=HIGH;n++) if(!isBlack(n)) whites.push(n);
+const ww=100/whites.length;
+for(let n=LOW;n<=HIGH;n++){
+  const d=document.createElement('div');
+  if(isBlack(n)){ d.className='b'; d.style.left=(wi*ww-ww*.3)+'%'; d.style.width=(ww*.6)+'%'; }
+  else{ d.className='w'; d.style.left=(wi*ww)+'%'; d.style.width=ww+'%'; wi++; }
+  d.dataset.n=n; keyEl[n]=d; kb.appendChild(d);
+}
+const ptr={};
+kb.addEventListener('pointerdown',e=>{ const n=+e.target.dataset.n; if(!n) return; e.preventDefault(); ptr[e.pointerId]=n; keyEl[n].classList.add('on'); noteOn(n); });
+const upk=e=>{ const n=ptr[e.pointerId]; if(n){ keyEl[n].classList.remove('on'); noteOff(n); delete ptr[e.pointerId]; } };
+addEventListener('pointerup',upk); addEventListener('pointercancel',upk);
+let base=60; const KEYS_=['a','w','s','e','d','f','t','g','y','h','u','j','k','o','l','p',';'], held={};
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const showBase=()=>$id('base').textContent=NAMES[base%12]+(Math.floor(base/12)-1);
+showBase();
+const shift=d=>{ base=Math.min(84,Math.max(24,base+d*12)); showBase(); };
+$id('dn').onclick=()=>shift(-1); $id('up').onclick=()=>shift(1);
+addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.target.type==='text'||e.target.tagName==='SELECT') return;
+  const k=e.key.toLowerCase();
+  if(k==='z') return shift(-1); if(k==='x') return shift(1);
+  const i=KEYS_.indexOf(k); if(i<0||held[k]) return;
+  const n=base+i; held[k]=n; if(keyEl[n]) keyEl[n].classList.add('on'); noteOn(n);
+});
+addEventListener('keyup',e=>{ const k=e.key.toLowerCase(), n=held[k]; if(n==null) return; delete held[k]; if(keyEl[n]) keyEl[n].classList.remove('on'); noteOff(n); });
+if(navigator.requestMIDIAccess) navigator.requestMIDIAccess().then(m=>m.inputs.forEach(inp=>inp.onmidimessage=ev=>{
+  const [s,n,v]=ev.data, c=s&240;
+  if(c===144&&v>0){ if(keyEl[n]) keyEl[n].classList.add('on'); noteOn(n); }
+  else if(c===128||c===144){ if(keyEl[n]) keyEl[n].classList.remove('on'); noteOff(n); }
+})).catch(()=>{});
+
+// ============ 6. syx音色バンク（JUNO-106 APR形式） ============
+// ---pure-start
+// JUNO-106 音色の読み書き（画面に依存しない部分）。june-21-mini と同じ設計。
+// 1音 = 18バイト(raw): [0-15]=スライダー16個(0〜127), [16]=SW1, [17]=SW2
+// つまみの値は音色データの項目そのもの。動かした項目だけ書き戻し、触っていないビットは元のまま残す。
+// 106の音色には名前が入っていないので、名前はアプリ側で {name, raw} として持つ。
+const SLD={lforate:0,lfodely:1,dcolfo:2,pwm:3,noise:4,vcffreq:5,vcfreso:6,vcfenvd:7,vcflfo:8,vcfkybd:9,vcalevl:10,envA:11,envD:12,envS:13,envR:14,sub:15};
+const SLMAX={pwm:105};                               // PWMだけ 0〜105
+const KEYS=[...Object.keys(SLD),'oct','pulse','saw','chorus','pwmmode','envinv','vcamode','hpf'];
+const get=(r,k)=>{
+  if(k in SLD) return r[SLD[k]]&127;
+  const a=r[16],b=r[17];
+  switch(k){
+    case 'oct': return a&4?2:a&2?1:0;                 // 0=16' 1=8' 2=4'
+    case 'pulse': return a>>3&1;
+    case 'saw': return a>>4&1;
+    case 'chorus': return a&0x20?0:(a&0x40?1:2);      // 0=OFF 1=I 2=II
+    case 'pwmmode': return b&1;                       // 0=LFO 1=MAN
+    case 'envinv': return b>>1&1;
+    case 'vcamode': return b>>2&1;                    // 0=ENV 1=GATE
+    case 'hpf': return 3-(b>>3&3);                    // 0〜3
+  }
+};
+const put=(r,k,v)=>{
+  if(k in SLD){ r[SLD[k]]=Math.max(0,Math.min(SLMAX[k]||127,v|0)); return; }
+  let a=r[16],b=r[17];
+  switch(k){
+    case 'oct': a=(a&~7)|[1,2,4][v]; break;
+    case 'pulse': a=(a&~8)|(v?8:0); break;
+    case 'saw': a=(a&~16)|(v?16:0); break;
+    case 'chorus': if(v===0) a|=0x20; else a=(a&~0x20&~0x40)|(v===1?0x40:0); break;
+    case 'pwmmode': b=(b&~1)|(v?1:0); break;
+    case 'envinv': b=(b&~2)|(v?2:0); break;
+    case 'vcamode': b=(b&~4)|(v?4:0); break;
+    case 'hpf': b=(b&~0x18)|((3-v)<<3); break;
+  }
+  r[16]=a; r[17]=b;
+};
+const blank=()=>{ const r=new Uint8Array(18); r[16]=0x20|0x01; return r; };   // 全部0、16'、コーラスOFF
+const toS=r=>{ const o={}; KEYS.forEach(k=>o[k]=get(r,k)); return o; };
+function writeBack(r,base,S){ KEYS.forEach(k=>{ if(Math.abs(S[k]-base[k])>1e-6) put(r,k,Math.round(S[k])); }); }
+
+// APR（単品）: F0 41 30 0n pp <スライダー16> <SW1> <SW2> F7 = 24バイト（0x31=手動読み込みも読める）
+function buildApr(r,num=0,ch=0){ return new Uint8Array([0xF0,0x41,0x30,ch&15,num&127,...Array.from(r.subarray(0,18),x=>x&127),0xF7]); }
+function buildSyx(tones){ const out=[]; tones.forEach((t,i)=>out.push(...buildApr(t,i))); return new Uint8Array(out); }
+// syxファイル → [raw]。APRだけ拾い、IPRなどは読み飛ばす。ファイルの並びのまま返す
+function parseSyx(u){
+  const out=[]; let i=0;
+  while(i<u.length){
+    if(u[i]!==0xF0){ i++; continue; }
+    let j=i+1; while(j<u.length&&u[j]!==0xF7) j++;
+    const m=u.subarray(i,j+1);
+    if(m.length===24&&m[1]===0x41&&(m[2]===0x30||m[2]===0x31)){ const r=new Uint8Array(18); for(let x=0;x<18;x++) r[x]=m[5+x]&127; out.push(r); }
+    i=j+1;
+  }
+  return out;
+}
+// 名前: ファイル名から付ける。複数入りなら「先頭+番号」。先頭の「01_」は順番用なので外す
+function namesFromFile(fname,n){
+  const b=(fname||'TONE').replace(/\.syx$/i,'').replace(/^\d+_/,'').slice(0,16)||'TONE';
+  return Array.from({length:n},(_,k)=>n>1?b.slice(0,12)+' '+String(k+1).padStart(2,'0'):b);
+}
+// 名前つきバンク(.json): {"juno106bank":1,"tones":[{"name":"Brass","raw":[18個]}...]}
+const toJson=list=>JSON.stringify({juno106bank:1,tones:list.map(t=>({name:t.name,raw:Array.from(t.r)}))});
+function fromJson(text){ const o=JSON.parse(text); if(!o||o.juno106bank!==1||!Array.isArray(o.tones)) throw new Error('形式が違います');
+  return o.tones.map(t=>({name:String(t.name).slice(0,16),r:Uint8Array.from(t.raw.slice(0,18).map(x=>x&127))})); }
+
+const FACTORY=[{"name":"Brass","raw":[20,49,0,102,0,35,13,58,0,86,108,3,49,45,32,0,81,17]},{"name":"Brass Swell","raw":[6,48,0,56,0,43,17,26,0,84,75,64,118,38,37,70,82,25]},{"name":"Trumpet","raw":[52,45,8,102,0,55,34,24,1,59,127,5,66,48,16,0,50,9]},{"name":"Flutes","raw":[60,43,1,0,0,55,32,10,11,41,127,23,81,0,18,0,50,1]},{"name":"Moving Strings","raw":[63,0,0,39,0,77,20,4,0,111,34,13,87,88,35,14,26,16]},{"name":"Brass & Strings","raw":[35,0,0,56,0,76,17,4,0,41,78,44,66,53,44,23,73,24]},{"name":"Choir","raw":[59,14,13,25,0,59,94,2,0,62,127,68,11,127,48,0,74,9]},{"name":"Piano I","raw":[20,49,0,80,0,65,12,10,0,27,103,0,66,0,30,86,42,17]},{"name":"Organ I","raw":[54,15,0,53,0,43,76,14,1,127,100,0,10,82,0,23,41,28]},{"name":"Organ II","raw":[44,15,0,53,0,53,76,14,1,85,74,0,10,82,0,58,74,28]},{"name":"Combo Organ","raw":[75,21,9,57,0,63,70,4,0,109,96,0,48,43,46,61,44,13]},{"name":"Calliope","raw":[82,40,11,0,0,87,27,17,0,56,89,7,127,127,6,48,74,11]},{"name":"Donald Pluck","raw":[76,21,9,57,0,73,105,15,0,78,82,2,5,43,10,127,44,7]},{"name":"Celeste","raw":[28,0,0,0,0,33,24,54,0,38,96,0,44,0,81,15,44,25]},{"name":"E Piano I","raw":[59,0,0,0,0,16,31,61,6,35,127,1,85,43,40,0,41,1]},{"name":"E Piano II","raw":[0,0,0,71,0,50,69,7,0,80,102,0,68,0,22,0,73,17]},{"name":"Clock Chimes","raw":[59,0,0,0,22,44,127,0,0,127,104,0,48,0,51,127,68,27]},{"name":"Steel Drums","raw":[33,53,0,32,9,71,46,26,0,127,127,0,26,0,37,33,74,27]},{"name":"Xylophone","raw":[0,0,0,0,0,29,24,54,0,51,127,0,29,29,38,15,44,25]},{"name":"Brass III","raw":[52,20,0,35,0,66,24,11,0,12,127,58,100,94,37,22,82,25]},{"name":"Fanfare","raw":[47,0,0,70,0,44,0,32,0,67,33,72,104,75,49,50,89,24]},{"name":"Strings III","raw":[48,27,0,102,0,71,14,0,0,84,73,63,31,127,45,0,26,16]},{"name":"Pizzicato","raw":[60,18,0,102,0,66,2,5,0,42,127,0,11,0,12,0,90,0]},{"name":"High Strings","raw":[58,14,0,102,0,84,8,2,0,71,77,18,44,127,40,0,12,8]},{"name":"Bass Clarinet","raw":[52,45,8,0,0,48,36,25,8,58,104,11,75,0,25,0,41,17]},{"name":"English Horn","raw":[47,45,9,102,0,70,48,7,0,27,127,8,81,26,16,0,42,1]},{"name":"Brass Ensemble","raw":[52,45,0,102,0,46,44,29,1,59,103,16,103,97,34,31,82,17]},{"name":"Guitar","raw":[86,58,0,65,0,12,15,71,0,30,96,0,52,54,31,0,57,17]},{"name":"Koto","raw":[90,28,0,94,0,40,58,29,0,75,127,0,56,0,39,2,74,1]},{"name":"Dark Pluck","raw":[31,0,0,87,0,38,61,27,0,71,90,0,52,15,63,97,10,25]},{"name":"Funky I","raw":[4,0,0,73,0,31,23,51,0,41,71,0,30,36,2,64,89,29]},{"name":"Synth Bass I","raw":[58,16,1,57,50,32,0,66,0,35,75,0,34,0,36,102,41,25]},{"name":"Lead I","raw":[72,88,18,0,0,40,97,36,0,52,99,0,45,73,0,0,42,29]},{"name":"Lead II","raw":[24,88,0,53,0,45,0,43,0,52,56,1,23,91,75,79,57,20]},{"name":"Lead III","raw":[86,71,21,102,0,60,31,18,1,76,127,0,66,48,11,0,50,21]},{"name":"Funky II","raw":[4,0,0,48,0,5,23,81,0,41,100,0,30,39,2,57,74,21]},{"name":"Synth Bass II","raw":[90,21,0,0,0,43,0,47,0,0,78,0,37,9,22,45,49,28]},{"name":"Funky III","raw":[4,0,0,9,101,38,54,45,0,10,79,0,24,0,2,127,57,29]},{"name":"Thud Wah","raw":[62,0,0,102,8,78,89,34,0,0,106,0,0,102,45,32,26,26]},{"name":"Going Up","raw":[0,0,0,100,28,79,127,37,0,65,75,0,108,18,127,0,34,19]},{"name":"Piano II","raw":[1,0,0,72,0,47,0,39,0,5,78,0,98,0,32,115,42,16]},{"name":"Clav.","raw":[66,15,1,102,0,7,11,86,2,0,120,0,39,48,14,0,73,21]},{"name":"Frontier Organ","raw":[79,15,3,85,0,69,54,0,0,52,127,0,0,127,0,29,42,28]},{"name":"Snare Drum","raw":[52,27,0,0,91,94,11,17,0,0,101,0,25,0,30,64,34,17]},{"name":"Tom Toms","raw":[62,16,8,0,127,53,4,40,0,21,101,0,30,15,40,58,33,24]},{"name":"Timpani","raw":[0,0,0,35,127,25,0,54,0,24,127,1,56,26,71,47,33,17]},{"name":"Shaker","raw":[21,71,0,58,127,89,45,1,17,80,127,10,9,0,0,0,34,1]},{"name":"Synth Pad","raw":[56,0,5,43,0,37,0,84,0,127,51,0,85,75,62,37,10,24]},{"name":"Sweep I","raw":[78,0,0,102,28,115,40,67,0,0,97,0,63,127,82,42,12,18]},{"name":"Pluck Sweep","raw":[68,48,0,68,0,60,111,9,6,98,45,0,91,0,77,125,26,8]},{"name":"Repeater","raw":[77,20,9,101,0,97,30,56,0,57,87,14,0,41,0,44,74,23]},{"name":"Sweep II","raw":[88,72,15,97,0,66,102,68,0,70,101,0,89,53,78,48,74,25]},{"name":"Pluck Bell","raw":[51,0,5,17,0,39,0,49,0,127,49,0,85,75,53,49,12,24]},{"name":"Dark Synth Piano","raw":[127,0,0,0,0,56,86,6,0,71,79,0,47,0,50,127,26,26]},{"name":"Sustainer","raw":[71,0,5,46,0,39,0,84,0,127,57,0,85,75,70,49,42,24]},{"name":"Wah Release","raw":[89,14,1,25,0,72,88,19,0,66,104,0,84,0,29,87,10,19]},{"name":"Gong","raw":[127,0,0,102,56,70,107,5,0,72,91,3,48,127,98,0,73,19]},{"name":"Resonance Funk","raw":[59,0,0,0,0,26,127,45,0,89,127,0,19,0,22,0,33,17]},{"name":"Drum Booms","raw":[0,0,0,102,127,42,0,34,0,58,127,0,36,15,49,46,33,25]},{"name":"Dust Storm","raw":[0,0,0,0,127,52,85,0,44,94,127,88,91,28,85,0,33,17]},{"name":"Rocket Men","raw":[8,32,0,102,97,73,114,8,0,56,127,0,89,127,104,0,36,3]},{"name":"Hand Claps","raw":[59,0,0,0,127,17,88,54,0,55,127,1,11,0,8,0,33,5]},{"name":"FX Sweep","raw":[127,65,116,102,127,71,44,83,0,94,127,0,94,0,112,127,41,18]},{"name":"Caverns","raw":[0,0,0,102,127,68,118,0,0,69,107,0,13,38,47,0,33,8]},{"name":"Strings","raw":[57,45,0,55,0,85,0,0,0,108,52,59,32,86,40,0,26,24]},{"name":"Violin","raw":[66,45,20,0,0,77,0,0,0,120,110,43,45,57,26,0,50,24]},{"name":"Chorus Vibes","raw":[72,45,0,0,0,10,0,59,0,23,88,0,89,47,74,0,74,25]},{"name":"Organ I","raw":[45,42,0,73,0,60,72,14,0,127,58,0,0,0,0,97,10,29]},{"name":"Harpsichord I","raw":[23,0,0,54,0,127,127,90,0,86,125,0,60,0,31,35,44,0]},{"name":"Recorder","raw":[78,0,0,8,0,6,0,46,0,127,127,5,21,127,30,0,42,17]},{"name":"Perc Pluck","raw":[62,38,8,0,0,0,0,90,0,73,65,0,16,78,116,0,74,25]},{"name":"Noise Sweep","raw":[127,0,0,0,127,2,0,77,0,104,92,14,78,108,120,0,33,24]},{"name":"Space Chimes","raw":[99,0,0,0,0,70,127,0,0,74,85,0,25,0,60,0,76,24]},{"name":"Nylon Guitar","raw":[72,45,0,29,0,57,0,26,0,25,115,0,89,0,32,0,42,1]},{"name":"Orchestral Pad","raw":[22,45,0,105,0,33,0,55,0,36,0,29,88,50,52,127,26,24]},{"name":"Bright Pluck","raw":[0,0,0,58,0,57,0,40,0,86,104,0,25,42,44,0,42,17]},{"name":"Organ Bell","raw":[78,0,6,68,0,61,0,0,0,127,62,0,0,127,26,85,90,25]},{"name":"Accordion","raw":[0,0,0,64,0,77,0,14,0,74,66,8,11,110,9,80,90,1]},{"name":"FX Rise 1","raw":[116,0,0,0,0,108,127,16,127,64,0,0,0,127,84,0,68,26]},{"name":"FX Rise 2","raw":[108,0,0,0,0,94,127,80,23,127,0,0,127,51,71,0,2,26]},{"name":"Brass","raw":[51,127,0,73,0,0,0,94,0,127,72,3,44,51,11,0,82,28]},{"name":"Helicopter","raw":[106,0,0,48,0,82,5,93,127,0,72,0,0,35,76,127,10,27]},{"name":"Lute","raw":[52,0,2,105,0,29,0,35,0,86,127,0,48,34,87,0,42,25]},{"name":"Chorus Funk","raw":[77,94,0,73,0,47,34,53,0,65,42,0,11,34,0,79,90,29]},{"name":"Tomita","raw":[78,0,0,105,0,49,125,15,2,127,57,0,14,79,0,0,36,31]},{"name":"FX Sweep 1","raw":[127,0,0,0,0,58,127,16,76,64,0,0,0,127,85,0,68,24]},{"name":"Sharp Reed","raw":[21,0,0,73,0,33,0,53,0,65,55,2,18,112,0,0,60,28]},{"name":"Bass Pluck","raw":[0,0,0,60,0,37,29,28,0,43,92,0,42,35,0,0,57,24]},{"name":"Resonant Rise","raw":[52,0,15,0,0,66,107,31,0,73,62,0,52,39,0,0,17,30]},{"name":"Harpsichord 2","raw":[0,0,0,105,0,127,95,0,0,127,107,0,45,0,0,35,60,17]},{"name":"Dark Ensemble","raw":[0,0,0,57,0,55,0,0,0,107,67,21,0,127,35,75,90,27]},{"name":"Contact Wah","raw":[78,0,0,81,0,61,101,46,0,127,127,0,0,0,0,0,42,23]},{"name":"Noise Sweep 2","raw":[127,0,0,0,127,127,0,83,0,104,116,127,79,26,83,0,68,26]},{"name":"Glassy Wah","raw":[0,94,0,28,0,24,34,61,0,65,112,6,18,50,38,0,42,25]},{"name":"Phase Ensemble","raw":[11,45,5,105,0,79,0,0,0,127,99,84,45,57,49,0,10,24]},{"name":"Chorused Bell","raw":[0,11,0,105,0,59,127,0,0,127,62,0,62,0,57,101,76,24]},{"name":"Clav","raw":[50,11,0,91,0,32,0,63,0,0,108,0,43,55,0,7,41,9]},{"name":"Organ 2","raw":[81,0,0,104,0,54,106,7,0,127,79,0,0,0,0,0,81,29]},{"name":"Bassoon","raw":[84,38,9,90,0,35,0,43,9,98,127,5,127,106,2,0,41,1]},{"name":"Auto Noise Sweep","raw":[127,0,0,0,127,127,0,127,0,104,107,0,79,57,83,0,68,26]},{"name":"Brass Ensemble","raw":[25,94,0,73,0,47,34,35,0,65,39,6,68,67,38,0,90,24]},{"name":"Ethereal","raw":[69,0,0,105,0,47,120,0,0,127,60,92,50,127,55,59,26,24]},{"name":"Chorus Bell 2","raw":[72,45,0,29,0,0,102,62,0,90,30,0,117,0,120,0,90,25]},{"name":"Blizzard","raw":[1,0,0,105,127,56,89,7,38,121,127,78,98,87,78,0,36,0]},{"name":"E Piano Trem","raw":[44,0,0,21,0,22,0,35,7,107,103,0,65,60,98,127,44,16]},{"name":"Clarinet","raw":[69,22,9,0,0,35,0,43,7,98,104,5,127,106,7,0,42,1]},{"name":"Thunder","raw":[127,0,0,0,127,2,0,77,0,104,107,0,22,108,120,0,33,24]},{"name":"Reedy Organ","raw":[35,18,0,73,0,33,0,53,0,65,69,3,44,109,0,0,42,28]},{"name":"Flute / Horn","raw":[34,0,0,59,0,25,0,42,0,65,22,21,73,71,48,0,25,24]},{"name":"Toy Rhodes","raw":[30,45,127,0,0,58,127,0,0,127,107,0,89,0,39,0,36,0]},{"name":"Surf's Up","raw":[1,0,0,105,127,84,11,0,49,54,75,33,97,127,121,0,36,10]},{"name":"OW Bass","raw":[50,0,0,50,0,63,84,65,0,127,70,127,0,107,0,47,57,31]},{"name":"Piccolo","raw":[70,28,0,14,0,4,0,63,16,98,87,16,103,106,21,0,60,9]},{"name":"Melodic Taps","raw":[99,0,0,0,127,72,112,0,0,127,127,0,24,0,24,0,65,0]},{"name":"Meow Bass","raw":[51,127,0,73,0,45,100,35,0,65,84,4,90,0,27,0,50,28]},{"name":"Violin (high)","raw":[71,45,22,0,0,89,0,0,3,120,85,43,45,57,26,0,52,24]},{"name":"High Bells","raw":[30,45,127,0,0,76,127,0,0,127,111,0,22,52,59,0,36,0]},{"name":"Rolling Wah","raw":[36,0,0,105,0,60,9,0,127,0,77,34,55,127,105,0,42,24]},{"name":"Ping Bell","raw":[0,11,0,104,0,76,127,0,0,127,83,0,23,23,57,0,76,24]},{"name":"Brassy Organ","raw":[16,0,0,68,0,8,0,87,0,52,14,0,36,109,0,56,89,24]},{"name":"Low Dark Strings","raw":[21,45,5,81,0,71,0,0,0,103,40,83,23,109,42,0,25,24]},{"name":"Piccolo Trumpet","raw":[51,127,0,73,0,0,0,94,0,127,97,3,44,51,11,0,50,28]},{"name":"Cello","raw":[57,45,21,0,0,75,0,3,1,45,109,48,65,90,34,0,49,24]},{"name":"High Strings","raw":[80,0,10,70,0,92,0,0,0,71,48,27,57,57,41,0,28,24]},{"name":"Rocket Men","raw":[108,0,0,0,0,110,127,80,63,127,0,0,127,51,89,0,2,26]},{"name":"Forbidden Planet","raw":[50,11,0,44,0,29,4,88,5,95,79,0,48,23,42,9,76,1]},{"name":"Froggy","raw":[78,0,0,0,0,55,127,43,0,127,77,0,0,0,0,127,41,23]},{"name":"Owgan","raw":[50,0,0,45,0,38,84,32,0,127,101,0,49,55,0,56,57,25]}];     // kr106のファクトリー音色128個（名前, 18バイト）
+
+// ---- 画面 ----
+const lab=i=>'AB'[(i>>6)&1]+(((i>>3)&7)+1)+((i&7)+1), labL=i=>i<128?lab(i):String(i+1);
+const mk=(name,r)=>({name:String(name).slice(0,16),r:Uint8Array.from(r)});
+const facList=()=>FACTORY.map(f=>mk(f.name,f.raw));
+let lib=facList(), my=Array.from({length:128},()=>mk('Empty',blank())), selL=-1, selM=0, curRaw=lib[0].r.slice(), tbase=toS(curRaw);
+const msg=t=>$id('msg').textContent=t;
+function setUI(k){
+  const e=panel.querySelector('[data-k='+k+']'), sp=SPEC[k]; if(!e) return;
+  e.value=S[k]; if(!sp.sel) e.nextElementSibling.textContent=S[k];
+}
+function setS(r){ const b=toS(r); Object.keys(SPEC).forEach(k=>{ if(SPEC[k].g) return; S[k]=b[k]; setUI(k); }); tbase={...S}; }
+function loadPatch(t){                                  // 音色をつまみに反映して、試し音を鳴らす
+  curRaw=t.r.slice(); setS(curRaw); apply();
+  noteOn(60); setTimeout(()=>noteOff(60),500);
+}
+const current=()=>{ const r=curRaw.slice(); writeBack(r,tbase,S); return r; };    // つまみの編集を含んだ音色
+setS(curRaw);
+function render(){
+  const row=(t,i,on,ty)=>'<div class="r'+(on?' on':'')+'" data-i="'+i+'" data-t="'+ty+'" draggable="true"><i>'+(ty==='L'?labL(i):lab(i))+'</i>'+t.name.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>';
+  $id('lib').innerHTML=lib.length?lib.map((t,i)=>row(t,i,i===selL,'L')).join(''):'<p class="dim" style="padding:8px">「syxを開く」で選ぶと、ここに並びます。</p>';
+  $id('my').innerHTML=my.map((t,i)=>row(t,i,i===selM,'M')).join('');
+  $id('nm').value=my[selM].name;
+}
+const swap=(i,j)=>{ [my[i],my[j]]=[my[j],my[i]]; };
+$id('bk').addEventListener('click',e=>{
+  const r=e.target.closest('.r'); if(!r) return; const i=+r.dataset.i;
+  if(r.dataset.t==='L'){ selL=i; loadPatch(lib[i]); } else { selM=i; loadPatch(my[i]); }
+  render();
+});
+let drag=null;                                           // ドラッグ＆ドロップ: マイバンク内は入れ替え、左からは複写
+$id('bk').addEventListener('dragstart',e=>{ const r=e.target.closest('.r'); if(r) drag={t:r.dataset.t,i:+r.dataset.i}; });
+$id('bk').addEventListener('dragover',e=>{ if(e.target.closest('#my .r')) e.preventDefault(); });
+$id('bk').addEventListener('drop',e=>{
+  const r=e.target.closest('#my .r'); if(!r||!drag) return; e.preventDefault(); const j=+r.dataset.i;
+  if(drag.t==='M') swap(drag.i,j); else my[j]=mk(lib[drag.i].name,lib[drag.i].r);
+  selM=j; drag=null; render();
+});
+$id('open').onclick=()=>$id('f').click();
+$id('f').onchange=async e=>{
+  const all=[]; let bad=0;
+  for(const f of e.target.files){
+    try{
+      if(/\.json$/i.test(f.name)) all.push(...fromJson(await f.text()));
+      else{ const rs=parseSyx(new Uint8Array(await f.arrayBuffer())), nm=namesFromFile(f.name,rs.length); rs.forEach((r,i)=>all.push(mk(nm[i],r))); }
+    }catch(x){ bad++; }
+  }
+  e.target.value='';
+  if(!all.length){ msg('音色データが見つかりませんでした（JUNO-106のAPR形式syxか、このアプリの名前つきjsonを選んでください）'); return; }
+  lib=all; selL=-1; msg(all.length+'音を読み込みました'+(bad?'（読めないファイルが'+bad+'個ありました）':'')); render();
+};
+$id('fac').onclick=()=>{ lib=facList(); selL=-1; msg('kr106のファクトリー音色128個を表示しました'); render(); };
+const save=(u8,name,type)=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u8],{type:type||'application/octet-stream'})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); };
+const fname=s=>(s.trim().replace(/[\\\/:*?"<>|]/g,'_')||'tone');
+$id('ob').onclick=()=>save(buildSyx(my.map(t=>t.r)),'juno106-mybank.syx');
+$id('oj').onclick=()=>save(toJson(my),'juno106-mybank.json','application/json');
+$id('o1').onclick=()=>{ const r=current(); save(buildApr(r,selM&127),fname(my[selM].name===('Empty')?'tone':my[selM].name)+'.syx'); };
+$id('up2').onclick=()=>{ if(selM>0){ swap(selM,selM-1); selM--; render(); } };
+$id('dn2').onclick=()=>{ if(selM<127){ swap(selM,selM+1); selM++; render(); } };
+$id('rn').onclick=()=>{ my[selM].name=$id('nm').value.slice(0,16)||'Empty'; render(); msg('名前を変更しました'); };
+$id('cp').onclick=()=>{ if(selL<0){ msg('左の一覧から音色を選んでください'); return; } my[selM]=mk(lib[selL].name,lib[selL].r); render(); msg(labL(selL)+' を '+lab(selM)+' にコピーしました'); };
+$id('sv').onclick=()=>{ my[selM]=mk(my[selM].name,current()); curRaw=my[selM].r.slice(); tbase={...S}; render(); msg('いまの音を '+lab(selM)+' に保存しました'); };
+$id('cl').onclick=()=>{ my[selM]=mk('Empty',blank()); render(); };
+render();
+</script>
+</body>
+</html>
