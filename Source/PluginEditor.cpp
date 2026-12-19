@@ -1,4 +1,7 @@
 #include "PluginEditor.h"
+// 日本語の文字列は、必ず U8("…") で包む（包まないと JUCE が UTF-8 として読まず、文字化けする）
+static inline juce::String U8(const char* s) { return juce::String::fromUTF8(s); }
+
 namespace { constexpr int kCell = 66, kKnobH = 80, kComboH = 46, kPad = 10, kHead = 22, kCols = 4, kTop = 64, kWidth = 4 * (4 * kCell + 2 * kPad + 8) + 24; }
 
 J106Editor::J106Editor(J106Processor& p) : AudioProcessorEditor(&p), proc(p) {
@@ -42,27 +45,27 @@ J106Editor::J106Editor(J106Processor& p) : AudioProcessorEditor(&p), proc(p) {
     prev.onClick = [this] { if (!proc.bank.empty()) choose((proc.bankIndex + (int) proc.bank.size() - 1) % (int) proc.bank.size()); };
     next.onClick = [this] { if (!proc.bank.empty()) choose((proc.bankIndex + 1) % (int) proc.bank.size()); };
     load.onClick = [this] {
-        chooser = std::make_unique<juce::FileChooser>("JUNO-106 の .syx（または名前つき .json）を選ぶ", juce::File(), "*.syx;*.SYX;*.json");
+        chooser = std::make_unique<juce::FileChooser>(U8("JUNO-106 の .syx（または名前つき .json）を選ぶ"), juce::File(), "*.syx;*.SYX;*.json");
         chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) {
             auto f = fc.getResult(); if (!f.existsAsFile()) return;
             const int n = proc.loadFile(f);
-            if (!n) { status.setText("音色が見つかりませんでした（JUNO-106 の syx（APR形式）か、名前つき .json を選んでください）", juce::dontSendNotification); return; }
-            refreshBank(); status.setText(juce::String(n) + " 音を読み込みました", juce::dontSendNotification); choose(0);
+            if (!n) { status.setText(U8("音色が見つかりませんでした（JUNO-106 の syx（APR形式）か、名前つき .json を選んでください）"), juce::dontSendNotification); return; }
+            refreshBank(); status.setText(juce::String(n) + U8(" 音を読み込みました"), juce::dontSendNotification); choose(0);
         });
     };
     save.onClick = [this] {
-        chooser = std::make_unique<juce::FileChooser>("いまの音を .syx で保存", juce::File(proc.currentName().trim() + ".syx"), "*.syx");
+        chooser = std::make_unique<juce::FileChooser>(U8("いまの音を .syx で保存"), juce::File(proc.currentName().trim() + ".syx"), "*.syx");
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& fc) {
             auto f = fc.getResult(); if (f == juce::File()) return;
-            auto bytes = j106::buildApr(proc.currentTone().r); f.withFileExtension("syx").replaceWithData(bytes.data(), bytes.size()); status.setText("保存しました", juce::dontSendNotification);
+            auto bytes = j106::buildApr(proc.currentTone().r); f.withFileExtension("syx").replaceWithData(bytes.data(), bytes.size()); status.setText(U8("保存しました"), juce::dontSendNotification);
         });
     };
     saveBank.onClick = [this] {
-        chooser = std::make_unique<juce::FileChooser>("音色の一覧をまとめて保存（.syx は名前なし、.json は名前つき）", juce::File("bank.syx"), "*.syx;*.json");
+        chooser = std::make_unique<juce::FileChooser>(U8("音色の一覧をまとめて保存（.syx は名前なし、.json は名前つき）"), juce::File("bank.syx"), "*.syx;*.json");
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& fc) {
             auto f = fc.getResult(); if (f == juce::File()) return;
             if (!f.hasFileExtension("syx;json")) f = f.withFileExtension("syx");
-            status.setText(proc.saveBank(f) ? juce::String((int) proc.bank.size()) + " 音を保存しました" : "保存できませんでした", juce::dontSendNotification);
+            status.setText(proc.saveBank(f) ? juce::String((int) proc.bank.size()) + U8(" 音を保存しました") : U8("保存できませんでした"), juce::dontSendNotification);
         });
     };
     proc.onToneChanged = [this] { refreshName(); };
